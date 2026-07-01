@@ -135,7 +135,6 @@ class WhatsAppReportQueries:
     # ==========================================================
     # TENANT
     # ==========================================================
-
     @staticmethod
     async def get_tenant_by_id(tenant_id: UUID) -> Optional[Dict[str, Any]]:
         try:

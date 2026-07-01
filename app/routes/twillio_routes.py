@@ -11,7 +11,7 @@ from fastapi import APIRouter, BackgroundTasks, Request
 from fastapi.responses import Response
 
 from app.core.logger import logger
-from app.helper.constant import MSG
+from app.helper.constant import MSG, TICKET_NUMBER_REGEX
 
 # ── Agents (LLM / intent / retrieval) ────────────────────────
 from app.agents.report_date_agent import (
@@ -41,12 +41,17 @@ from app.handlers.report_handler import (
 )
 from app.handlers.status_handler import handle_status_query
 from app.handlers.support_handler import send_support_menu, handle_support_choice
+from app.handlers.profile_handler import handle_user_profile_query
 from app.handlers.ticket_handler import (
     handle_ticket_start,
     handle_ticket_plant_selection,
     handle_ticket_title,
     handle_ticket_description,
     handle_ticket_image,
+    handle_ticket_submenu,          # NEW — Create /   sub-menu
+    handle_ticket_submenu_choice,   # NEW — routes sub-menu choice
+    handle_ticket_number_input,     # NEW — validates ticket number for status check
+    handle_get_ticket,              # NEW — used by free-text ticket-number detection
 )
 
 from app.services.voice_service import SpeechToTextService
@@ -92,6 +97,61 @@ _AUDIO_SUFFIX_BY_CONTENT_TYPE = {
 # is expensive, so it is instantiated once at module import time and
 # reused across every request/worker lifetime.
 speech_service = SpeechToTextService()
+
+
+def _queue_main_menu_action(
+    background_tasks: BackgroundTasks,
+    choice: str | None,
+    clean_phone: str,
+    body: str,
+) -> bool:
+    """
+    Queue the handler for a resolved main-menu choice.
+
+    Returns True when the message was claimed by a menu action. Keeping this
+    tiny router in one place prevents menu words like "ticket" from falling
+    through into manual/PDF retrieval when the session is missing or stale.
+    """
+    if choice == "REPORT":
+        background_tasks.add_task(handle_report_menu, clean_phone, body)
+        return True
+    if choice == "TICKET":
+        background_tasks.add_task(handle_ticket_submenu, clean_phone)
+        return True
+    if choice == "PLANT STATUS":
+        background_tasks.add_task(handle_status_query, clean_phone)
+        return True
+    if choice == "SUPPORT":
+        background_tasks.add_task(send_support_menu, clean_phone)
+        return True
+    if choice == "MY ACCOUNT":
+        background_tasks.add_task(handle_user_profile_query, clean_phone)
+        return True
+    return False
+
+
+def _resolve_ticket_submenu_choice(body_upper: str) -> int | None:
+    """Resolve ticket submenu replies in English/Hinglish as well as digits."""
+    normalized = re.sub(r"\s+", " ", body_upper).strip()
+    if normalized.isdigit() and int(normalized) in (1, 2):
+        return int(normalized)
+
+    create_words = {
+        "CREATE", "CREATE TICKET", "NEW", "NEW TICKET", "RAISE TICKET",
+        "LOG TICKET", "OPEN TICKET", "NAYA", "NAYA TICKET", "BANANA",
+        "TICKET BANAO", "ISSUE LOG", "COMPLAINT",
+    }
+    status_words = {
+        "STATUS", "TICKET STATUS", "CHECK STATUS", "CHECK TICKET",
+        "OLD TICKET", "EXISTING TICKET", "TICKET CHECK", "STATUS CHECK",
+        "STHITI", "TICKET KI STATUS",
+    }
+
+    if normalized in create_words:
+        return 1
+    if normalized in status_words:
+        return 2
+    return None
 
 
 # ─────────────────────────────────────────────────────────────
@@ -299,6 +359,40 @@ async def twilio_whatsapp_webhook(
             clean_phone, body, body_upper, bool(media_url),
         )
 
+        # ── Free-text ticket-number detection ──────────────────
+        # Lets a user check ticket status from anywhere by simply
+        # mentioning a ticket number, e.g. "what is my ticket status
+        # for TICKET-1234". Skipped while the user is actively inside
+        # ticket creation (plant/title/description/image steps) so a
+        # ticket number typed as part of a title or description isn't
+        # misrouted into a status lookup.
+        ticket_creation_steps = {
+            "awaiting_ticket_plant",
+            "awaiting_ticket_title",
+            "awaiting_ticket_description",
+            "awaiting_ticket_image",
+        }
+        ticket_match = TICKET_NUMBER_REGEX.search(body_upper)
+        if ticket_match and step == "awaiting_ticket_number":
+            logger.info(
+                "Ticket number detected in ticket-status session: clean=%s ticket=%s",
+                clean_phone, ticket_match.group(),
+            )
+            background_tasks.add_task(
+                handle_ticket_number_input, clean_phone, body.strip()
+            )
+            return Response(content="OK", status_code=200)
+
+        if ticket_match and step not in ticket_creation_steps:
+            logger.info(
+                "Free-text ticket number detected: clean=%s ticket=%s",
+                clean_phone, ticket_match.group(),
+            )
+            background_tasks.add_task(
+                handle_get_ticket, clean_phone, ticket_match.group()
+            )
+            return Response(content="OK", status_code=200)
+
         # ── No active session ─────────────────────────────────
         if not ctx:
             logger.info("No session for %s — looking up user …", clean_phone)
@@ -314,7 +408,16 @@ async def twilio_whatsapp_webhook(
                 if greeting:
                     background_tasks.add_task(send_welcome, clean_phone)
                 else:
-                     background_tasks.add_task(handle_faq_query, clean_phone, body)
+                    choice = await resolve_intent(
+                        body,
+                        "awaiting_menu_choice",
+                        MENU_CHOICE_OPTIONS,
+                    )
+                    logger.info("No-session menu choice resolved: %r -> %r", body, choice)
+                    if not _queue_main_menu_action(
+                        background_tasks, choice, clean_phone, body
+                    ):
+                        background_tasks.add_task(handle_faq_query, clean_phone, body)
                     
             else:
                 logger.info(
@@ -326,17 +429,7 @@ async def twilio_whatsapp_webhook(
             choice = await resolve_intent(body, step, MENU_CHOICE_OPTIONS)
             logger.info("Menu choice resolved: %r -> %r", body, choice)
 
-            if choice == "REPORT":
-                background_tasks.add_task(handle_report_menu, clean_phone, body)
-            elif choice == "TICKET":
-                background_tasks.add_task(handle_ticket_start, clean_phone)
-            elif choice == "PLANT STATUS":
-                background_tasks.add_task(
-                    handle_status_query,clean_phone
-                )
-            elif choice == "SUPPORT":
-                background_tasks.add_task(send_support_menu, clean_phone)
-            else:
+            if not _queue_main_menu_action(background_tasks, choice, clean_phone, body):
                  background_tasks.add_task(handle_faq_query, clean_phone, body)
 
 
@@ -449,6 +542,24 @@ async def twilio_whatsapp_webhook(
                 background_tasks.add_task(
                     send_message, clean_phone, MSG["invalid_choice"]
                 )
+
+        # ── Waiting for ticket sub-menu choice (Create vs Status) ──
+        elif step == "awaiting_ticket_submenu":
+            ticket_choice = _resolve_ticket_submenu_choice(body_upper)
+            if ticket_choice in (1, 2):
+                background_tasks.add_task(
+                    handle_ticket_submenu_choice, clean_phone, ticket_choice
+                )
+            else:
+                background_tasks.add_task(
+                    send_message, clean_phone, MSG["ticket_menu"]
+                )
+
+        # ── Waiting for a ticket number (status check) ─────────────
+        elif step == "awaiting_ticket_number":
+            background_tasks.add_task(
+                handle_ticket_number_input, clean_phone, body.strip()
+            )
 
         # ── Waiting for ticket plant selection ────────────────
         elif step == "awaiting_ticket_plant":

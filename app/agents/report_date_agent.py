@@ -51,6 +51,8 @@ MAX_RANGE_DAYS = 366
 MENU_CHOICE_OPTIONS: dict[str, str] = {
     "REPORT":       "REPORT",
     "TICKET":       "TICKET",
+    "STATUS":       "PLANT STATUS",
+    "LIVE STATUS":  "PLANT STATUS",
     "PLANT STATUS": "PLANT STATUS",
     "SUPPORT":      "SUPPORT",
     "MY ACCOUNT":   "MY ACCOUNT",      # ← add
@@ -78,21 +80,30 @@ REPORT_TYPE_OPTIONS: dict[str, str] = {
     "CUSTOM":               "5",
 }
 
-# keyword dictionaries - TICKET vs SUPPORT pre-classifier
+# keyword dictionaries - main-menu pre-classifier
+PLANT_STATUS_KEYWORDS: list[str] = [
+    "plant status", "live status", "status kya", "status kya hai",
+    "plant ka status", "mera plant ka status", "plant ki status",
+    "plant chal raha", "plant chal raha hai", "plant running",
+    "live reading", "live readings", "current reading", "current readings",
+    "abhi status", "abhi plant", "running right now",
+]
+
 TICKET_KEYWORDS: list[str] = [
     # device
-    "inverter","panel","solar panel","meter","sensor","battery"
+    "inverter","panel","solar panel","meter","sensor","battery",
     "transformer","cable","wire","junction box","combiner",
-    "string","module","tracker","actuator","plant"
+    "string","module","tracker","actuator",
     #problem words
     "issue","problem","fault","error","alarm","alert",
     "not working","not generating","down","offline","failed",
     "failure","broken","damaged","tripped","overheating",
     "low generation","zero generation","data missing",
-    "communication error","no data"
+    "communication error","no data",
     ## Hindi/Gujarati
     "kharab","band","theek nahi","nahi chal raha",
-    "samasya","dikkat","problem hai"
+    "samasya","dikkat","problem hai","chal nahi raha",
+    "kaam nahi kar raha","issue hai","fault hai",
 ]
 
 SUPPORT_KEYWORDS: list[str] = [
@@ -104,28 +115,34 @@ SUPPORT_KEYWORDS: list[str] = [
     "charge","refund","pricing",
     #app / portal
     "app","portal","website","dashboard","not loading",
-    "slow","update","notification","settings"
+    "slow","update","notification","settings",
     ## general help
-    "help","how to","guide","tutorial","explain"
+    "help","how to","guide","tutorial","explain",
     ## hindi
-    "madad","samajh nahi","kaise kare"
+    "madad","samajh nahi","kaise kare","kaise karu",
 ]
 
 def _keyword_classify(message: str) -> Optional[str]:
     """
-    scan the message for Ticket vs Support keywords.
+    scan the message for main-menu keywords.
 
-    Return "TICKET","SUPPORT", OR None(no strong signal found).
+    Return "PLANT STATUS", "TICKET", "SUPPORT", OR None(no strong signal found).
     Priority: if BOTH match (e.g. "inverter login issue"),
     TICKET wins — a device problem is always more actionable.
     """
-    msg_lower = message.lower()
+    msg_lower = re.sub(r"\s+", " ", message.lower()).strip()
 
+    status_hit = any(kw in msg_lower for kw in PLANT_STATUS_KEYWORDS)
     ticket_hit = any(kw in msg_lower for kw in TICKET_KEYWORDS)
     suport_hit = any(kw in msg_lower for kw in SUPPORT_KEYWORDS)
 
+    if status_hit and not ticket_hit:
+        matched = [kw for kw in PLANT_STATUS_KEYWORDS if kw in msg_lower]
+        logger.info("_keyword_classify: Plant status via keywords %s", matched)
+        return "PLANT STATUS"
+
     if ticket_hit:
-        matched = [kw in msg_lower for kw in TICKET_KEYWORDS]
+        matched = [kw for kw in TICKET_KEYWORDS if kw in msg_lower]
         logger.info("_Keyword_classify: Ticket via keywords %s",matched)
         return "TICKET"
     
@@ -385,22 +402,30 @@ async def resolve_intent(
  
     Resolution order
     ----------------
-    1. Keyword pre-classifier  (main menu only, instant)
+    1. Exact main-menu match    (main menu only, instant)
+       → "STATUS"  →  PLANT STATUS
+       → "TICKET"  →  TICKET
+
+    2. Keyword pre-classifier  (main menu only, instant)
        → "inverter issue"  →  TICKET   (before fuzzy can misroute it)
        → "password reset"  →  SUPPORT
        → TICKET wins if both keyword sets match
  
-    2. Exact / fuzzy match     (rapidfuzz, instant)
+    3. Fuzzy match             (rapidfuzz, instant)
        → "REPROT"  →  REPORT
        → "TICKEET" →  TICKET
  
-    3. LLM fallback            (Groq, only if 1 & 2 fail)
+    4. LLM fallback            (Groq, only if earlier checks fail)
        → main menu  : uses TICKET-vs-SUPPORT-aware prompt
        → other steps: uses generic step-aware prompt
     """
-    # ── 1. Keyword pre-classifier (main menu only) ────────────
+    # ── 1. Exact + keyword pre-classifier (main menu only) ────
     is_main_menu = set(options.keys()) >= {"REPORT", "TICKET", "SUPPORT"}
     if is_main_menu:
+        msg = message.strip().upper()
+        if msg in options:
+            return options[msg]
+
         keyword_result = _keyword_classify(message)
         if keyword_result and keyword_result in options.values():
             logger.info(

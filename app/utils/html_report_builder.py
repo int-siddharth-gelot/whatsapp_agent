@@ -1,360 +1,207 @@
 from jinja2 import Environment, BaseLoader
 
-
 # ─────────────────────────────────────────────────────────────
 # Shared CSS — used by both daily and range templates
 # ─────────────────────────────────────────────────────────────
 _SHARED_CSS = r"""
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap');
-
-*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+@page { size: A4; margin: 12mm 10mm; }
+*, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
 
 :root {
-    --sun:          #f59e0b;
-    --sun-light:    #fef3c7;
-    --sun-dark:     #d97706;
-    --sun-glow:     rgba(245, 158, 11, 0.10);
-    --ink:          #0f172a;
-    --ink-2:        #334155;
-    --ink-3:        #64748b;
-    --ink-4:        #94a3b8;
-    --surface:      #ffffff;
-    --surface-2:    #f8fafc;
-    --surface-3:    #f1f5f9;
-    --border:       #e2e8f0;
-    --green:        #059669;
-    --green-bg:     #ecfdf5;
-    --green-border: #a7f3d0;
-    --red:          #dc2626;
-    --red-bg:       #fef2f2;
-    --red-border:   #fecaca;
-    --orange:       #ea580c;
-    --orange-bg:    #fff7ed;
-    --orange-border:#fed7aa;
-    --blue:         #2563eb;
-    --blue-bg:      #eff6ff;
-    --blue-border:  #bfdbfe;
-    --page-bg:      #f0f4f8;
-    --r:            7px;
-    --r-lg:         10px;
-    --sh:           0 1px 3px rgba(0,0,0,0.07);
-    --sh-md:        0 2px 8px rgba(0,0,0,0.07);
-    --gap:          8px;
-    --pad:          14px;
+    --sun:#f59e0b; --sun-lt:#fef3c7; --sun-dk:#d97706; --sun-glow:rgba(245,158,11,.08);
+    --ink:#0f172a; --ink2:#334155; --ink3:#64748b; --ink4:#94a3b8;
+    --surface:#ffffff; --s2:#f8fafc; --s3:#f1f5f9; --border:#e2e8f0;
+    --green:#059669; --green-bg:#ecfdf5; --green-bd:#a7f3d0;
+    --red:#dc2626;   --red-bg:#fef2f2;   --red-bd:#fecaca;
+    --orange:#ea580c; --orange-bg:#fff7ed; --orange-bd:#fed7aa;
+    --blue:#2563eb;  --blue-bg:#eff6ff;  --blue-bd:#bfdbfe;
+    --r:6px; --r-lg:10px;
+    --sh:0 1px 4px rgba(0,0,0,.06); --sh-md:0 2px 10px rgba(0,0,0,.07);
+    --gap:8px; --pad:16px;
 }
 
-html { font-size: 11px; }
-
+html { font-size:11px; }
 body {
-    font-family: 'Inter', system-ui, sans-serif;
-    background: var(--page-bg);
-    color: var(--ink);
-    line-height: 1.4;
-    padding: 12px;
-    -webkit-print-color-adjust: exact;
-    print-color-adjust: exact;
+    font-family:'Inter',system-ui,sans-serif;
+    background:#f0f4f8; color:var(--ink); line-height:1.5;
+    padding:10px; -webkit-print-color-adjust:exact; print-color-adjust:exact;
 }
-
-.wrap {
-    max-width: 900px;
-    margin: 0 auto;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-}
+.wrap { max-width:900px; margin:0 auto; display:flex; flex-direction:column; gap:10px; }
 
 /* ── MASTHEAD ── */
 .masthead {
-    background: var(--ink);
-    border-radius: var(--r-lg);
-    padding: 10px var(--pad);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    position: relative;
-    overflow: hidden;
-    page-break-inside: avoid;
+    background:linear-gradient(135deg,#0f172a 0%,#1e293b 100%);
+    border-radius:var(--r-lg); padding:0; overflow:hidden;
+    page-break-inside:avoid; box-shadow:var(--sh-md);
 }
-.masthead::before {
-    content: '';
-    position: absolute;
-    top: -30px; right: -30px;
-    width: 120px; height: 120px;
-    border-radius: 50%;
-    background: radial-gradient(circle, rgba(245,158,11,0.2) 0%, transparent 70%);
-    pointer-events: none;
-}
-.mh-brand  { display: flex; align-items: center; gap: 10px; }
+.mh-accent { height:3px; background:linear-gradient(90deg,var(--sun),var(--sun-dk),#f97316); }
+.mh-body   { padding:12px var(--pad); display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.mh-brand  { display:flex; align-items:center; gap:10px; }
 .mh-sun {
-    width: 30px; height: 30px;
-    border-radius: 7px;
-    background: linear-gradient(135deg, var(--sun), var(--sun-dark));
-    display: flex; align-items: center; justify-content: center;
-    font-size: 15px;
-    box-shadow: 0 0 14px rgba(245,158,11,0.35);
-    flex-shrink: 0;
+    width:34px; height:34px; border-radius:8px; flex-shrink:0;
+    background:linear-gradient(135deg,var(--sun),var(--sun-dk));
+    display:flex; align-items:center; justify-content:center;
+    font-size:16px; box-shadow:0 0 16px rgba(245,158,11,.4);
 }
-.mh-title  { font-size: 12px; font-weight: 700; color: #fff; letter-spacing: -0.01em; }
-.mh-sub    { font-size: 10px; color: var(--ink-4); margin-top: 1px; }
-.mh-right  { text-align: right; }
-.mh-tenant { font-size: 12px; font-weight: 600; color: var(--sun); }
-.mh-date   { font-size: 10px; color: var(--ink-4); margin-top: 2px; font-family: 'JetBrains Mono', monospace; }
+.mh-title  { font-size:13px; font-weight:700; color:#fff; letter-spacing:-.02em; }
+.mh-sub    { font-size:9.5px; color:#64748b; margin-top:2px; }
+.mh-right  { text-align:right; }
+.mh-tenant { font-size:12px; font-weight:700; color:var(--sun); letter-spacing:.01em; }
+.mh-date   { font-size:9.5px; color:#64748b; margin-top:3px; font-family:'JetBrains Mono',monospace; }
 
 /* ── KPI STRIP ── */
-.kpi-strip {
-    display: grid;
-    grid-template-columns: repeat(5, 1fr);
-    gap: var(--gap);
-    page-break-inside: avoid;
-}
+.kpi-strip { display:grid; grid-template-columns:repeat(5,1fr); gap:var(--gap); page-break-inside:avoid; }
 .kpi {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--r);
-    padding: 9px 11px;
-    box-shadow: var(--sh);
-    position: relative;
-    overflow: hidden;
+    background:var(--surface); border:1px solid var(--border);
+    border-radius:var(--r); padding:11px 13px;
+    box-shadow:var(--sh); border-left:3px solid var(--sun);
+    display:flex; flex-direction:column; gap:2px;
 }
-.kpi::after {
-    content: '';
-    position: absolute;
-    top: 0; left: 0; right: 0;
-    height: 2px;
-    background: var(--sun);
-    border-radius: var(--r) var(--r) 0 0;
-}
-.kpi.kpi-green::after { background: var(--green); }
-.kpi.kpi-blue::after  { background: var(--blue); }
-.kpi.kpi-red::after   { background: var(--red); }
-.kpi-icon  { font-size: 12px; margin-bottom: 4px; }
-.kpi-val   { font-size: 17px; font-weight: 700; color: var(--ink); font-family: 'JetBrains Mono', monospace; line-height: 1; letter-spacing: -0.03em; }
-.kpi-unit  { font-size: 9px; color: var(--ink-4); font-weight: 500; margin-top: 2px; text-transform: uppercase; letter-spacing: 0.05em; }
-.kpi-lbl   { font-size: 9px; color: var(--ink-3); text-transform: uppercase; letter-spacing: 0.06em; font-weight: 600; margin-top: 4px; }
+.kpi.kpi-green { border-left-color:var(--green); }
+.kpi.kpi-blue  { border-left-color:var(--blue); }
+.kpi.kpi-red   { border-left-color:var(--red); }
+.kpi-icon  { font-size:13px; margin-bottom:2px; }
+.kpi-val   { font-size:19px; font-weight:700; color:var(--ink); font-family:'JetBrains Mono',monospace; line-height:1; letter-spacing:-.03em; }
+.kpi-unit  { font-size:8.5px; color:var(--ink4); font-weight:500; text-transform:uppercase; letter-spacing:.06em; }
+.kpi-lbl   { font-size:8.5px; color:var(--ink3); text-transform:uppercase; letter-spacing:.07em; font-weight:600; margin-top:3px; }
 
-/* ── PLANT CARD ── */
-.plant-card {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--r-lg);
-    box-shadow: var(--sh-md);
-    overflow: hidden;
-    page-break-inside: avoid;
+/* ── SECTION CARD ── */
+.sec-card {
+    background:var(--surface); border:1px solid var(--border);
+    border-radius:var(--r-lg); overflow:hidden; box-shadow:var(--sh-md);
+    page-break-inside:avoid;
 }
-.plant-header {
-    padding: 8px var(--pad);
-    background: linear-gradient(90deg, var(--sun-glow), transparent);
-    border-bottom: 1px solid var(--border);
-    display: flex;
-    align-items: center;
-    gap: 8px;
+.sec-card-header {
+    padding:9px var(--pad);
+    background:linear-gradient(90deg,var(--sun-glow),transparent);
+    border-bottom:1px solid var(--border);
+    display:flex; align-items:center; gap:8px;
 }
-.ph-dot {
-    width: 7px; height: 7px;
-    border-radius: 50%;
-    background: var(--sun);
-    box-shadow: 0 0 5px rgba(245,158,11,0.45);
-    flex-shrink: 0;
-}
-.ph-name  { font-size: 11px; font-weight: 700; color: var(--ink); }
-.ph-tags  { margin-left: auto; display: flex; gap: 5px; flex-wrap: wrap; justify-content: flex-end; align-items: center; }
-.tag {
-    font-size: 9px; font-weight: 600;
-    padding: 2px 7px; border-radius: 20px;
-    white-space: nowrap; line-height: 1.4;
-}
-.tag-loc  { background: var(--surface-3); color: var(--ink-3); border: 1px solid var(--border); }
-.tag-dc   { background: var(--sun-light); color: var(--sun-dark); border: 1px solid #fde68a; }
-.tag-ac   { background: var(--blue-bg);   color: var(--blue);     border: 1px solid var(--blue-border); }
+.sec-card-body { padding:12px var(--pad); }
 
-/* ── PLANT BODY ── */
-.plant-body { padding: 10px var(--pad); display: flex; flex-direction: column; gap: 10px; }
+/* plant card compat */
+.plant-card  { background:var(--surface); border:1px solid var(--border); border-radius:var(--r-lg); box-shadow:var(--sh-md); overflow:hidden; page-break-inside:avoid; }
+.plant-header{ padding:9px var(--pad); background:linear-gradient(90deg,var(--sun-glow),transparent); border-bottom:1px solid var(--border); display:flex; align-items:center; gap:8px; }
+.ph-dot      { width:8px; height:8px; border-radius:50%; background:var(--sun); box-shadow:0 0 6px rgba(245,158,11,.5); flex-shrink:0; }
+.ph-name     { font-size:11.5px; font-weight:700; color:var(--ink); }
+.ph-tags     { margin-left:auto; display:flex; gap:5px; flex-wrap:wrap; justify-content:flex-end; align-items:center; }
+.tag         { font-size:9px; font-weight:600; padding:2px 8px; border-radius:20px; white-space:nowrap; line-height:1.5; }
+.tag-loc     { background:var(--s3); color:var(--ink3); border:1px solid var(--border); }
+.tag-dc      { background:var(--sun-lt); color:var(--sun-dk); border:1px solid #fde68a; }
+.tag-ac      { background:var(--blue-bg); color:var(--blue); border:1px solid var(--blue-bd); }
 
-/* ── SECTION HEADER ── */
-.sec-head {
-    display: flex; align-items: center; gap: 6px;
-    margin-bottom: 7px; padding-bottom: 6px;
-    border-bottom: 1px solid var(--border);
-}
-.sec-icon {
-    width: 18px; height: 18px; border-radius: 4px;
-    background: var(--sun-light); color: var(--sun-dark);
-    display: flex; align-items: center; justify-content: center;
-    font-size: 10px; flex-shrink: 0;
-}
-.sec-icon.si-green  { background: var(--green-bg);  color: var(--green); }
-.sec-icon.si-blue   { background: var(--blue-bg);   color: var(--blue); }
-.sec-icon.si-red    { background: var(--red-bg);    color: var(--red); }
-.sec-icon.si-orange { background: var(--orange-bg); color: var(--orange); }
-.sec-icon.si-ink    { background: var(--surface-3); color: var(--ink-2); }
-.sec-title { font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-2); }
+.plant-body  { padding:14px var(--pad); display:flex; flex-direction:column; gap:14px; }
+
+/* ── SECTION HEAD ── */
+.sec-head { display:flex; align-items:center; gap:7px; margin-bottom:10px; padding-bottom:7px; border-bottom:1.5px solid var(--border); }
+.sec-icon { width:20px; height:20px; border-radius:5px; background:var(--sun-lt); color:var(--sun-dk); display:flex; align-items:center; justify-content:center; font-size:11px; flex-shrink:0; }
+.sec-icon.si-green  { background:var(--green-bg); color:var(--green); }
+.sec-icon.si-blue   { background:var(--blue-bg); color:var(--blue); }
+.sec-icon.si-red    { background:var(--red-bg); color:var(--red); }
+.sec-icon.si-orange { background:var(--orange-bg); color:var(--orange); }
+.sec-icon.si-ink    { background:var(--s3); color:var(--ink2); }
+.sec-title  { font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:.09em; color:var(--ink2); }
 
 /* ── METRIC GRIDS ── */
-.g2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap); }
-.g3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap); }
-.g4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--gap); }
-.g6 { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--gap); }
+.g2 { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--gap); }
+.g3 { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:var(--gap); }
+.g4 { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:var(--gap); }
+.g6 { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:var(--gap); }
 
 /* ── METRIC TILE ── */
 .mt {
-    background: var(--surface-2); border: 1px solid var(--border);
-    border-radius: var(--r); padding: 7px 9px;
-    display: flex; flex-direction: column; gap: 1px;
+    background:var(--s2); border:1px solid var(--border); border-left:3px solid var(--border);
+    border-radius:var(--r); padding:8px 10px;
+    display:flex; flex-direction:column; gap:2px;
 }
-.mt-lbl  { font-size: 9px;  color: var(--ink-4); text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600; }
-.mt-val  { font-size: 14px; font-weight: 700; color: var(--ink); font-family: 'JetBrains Mono', monospace; letter-spacing: -0.02em; line-height: 1.15; }
-.mt-unit { font-size: 9px;  color: var(--ink-4); font-weight: 500; }
-.mt.good { background: var(--green-bg); border-color: var(--green-border); }
-.mt.good .mt-val { color: var(--green); }
-.mt.bad  { background: var(--red-bg);   border-color: var(--red-border); }
-.mt.bad  .mt-val { color: var(--red); }
-.mt.warn { background: var(--sun-light); border-color: #fde68a; }
-.mt.warn .mt-val { color: var(--sun-dark); }
+.mt-lbl  { font-size:8.5px; color:var(--ink4); text-transform:uppercase; letter-spacing:.06em; font-weight:600; }
+.mt-val  { font-size:15px; font-weight:700; color:var(--ink); font-family:'JetBrains Mono',monospace; letter-spacing:-.02em; line-height:1.2; }
+.mt-unit { font-size:8.5px; color:var(--ink4); font-weight:500; }
+.mt.good { background:var(--green-bg); border-left-color:var(--green); border-color:var(--green-bd); }
+.mt.good .mt-val { color:var(--green); }
+.mt.bad  { background:var(--red-bg);   border-left-color:var(--red);   border-color:var(--red-bd); }
+.mt.bad  .mt-val { color:var(--red); }
+.mt.warn { background:var(--sun-lt);   border-left-color:var(--sun);   border-color:#fde68a; }
+.mt.warn .mt-val { color:var(--sun-dk); }
 
-/* ── PEAK / SECONDARY TILE ROW ── */
-.peak-row { display: flex; gap: var(--gap); margin-top: var(--gap); }
-.peak-tile { flex: 1; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r); padding: 7px 9px; }
-.peak-lbl  { font-size: 9px;  color: var(--ink-4); text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600; }
-.peak-val  { font-size: 12px; font-weight: 700; font-family: 'JetBrains Mono', monospace; color: var(--ink); margin-top: 3px; }
-.peak-unit { font-size: 9px;  color: var(--ink-4); font-weight: 400; }
+/* ── SECONDARY ROW TILES ── */
+.peak-row  { display:flex; gap:var(--gap); margin-top:var(--gap); }
+.peak-tile { flex:1; background:var(--s2); border:1px solid var(--border); border-radius:var(--r); padding:8px 10px; }
+.peak-lbl  { font-size:8.5px; color:var(--ink4); text-transform:uppercase; letter-spacing:.06em; font-weight:600; }
+.peak-val  { font-size:12.5px; font-weight:700; font-family:'JetBrains Mono',monospace; color:var(--ink); margin-top:3px; }
+.peak-unit { font-size:8.5px; color:var(--ink4); font-weight:400; }
 
-/* ── TWO / THREE-COL ── */
-.two-col   { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.three-col { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 10px; }
+/* ── DIVIDER ── */
+.divider { height:1px; background:var(--border); margin:2px 0; }
 
-/* ── ALARM BADGES ── */
-.alarm-wrap { display: flex; gap: var(--gap); }
-.alarm-badge { flex: 1; border-radius: var(--r); padding: 8px 10px; display: flex; align-items: center; gap: 8px; border: 1px solid; }
-.alarm-badge.no-alarm  { background: var(--green-bg); border-color: var(--green-border); }
-.alarm-badge.has-alarm { background: var(--red-bg);   border-color: var(--red-border); }
-.alarm-count { font-size: 20px; font-weight: 700; font-family: 'JetBrains Mono', monospace; line-height: 1; }
-.no-alarm  .alarm-count { color: var(--green); }
-.has-alarm .alarm-count { color: var(--red); }
-.alarm-meta { display: flex; flex-direction: column; gap: 1px; }
-.alarm-type { font-size: 10px; font-weight: 700; color: var(--ink-2); }
-.alarm-hint { font-size: 9px;  color: var(--ink-4); }
-
-/* ── GENERIC DATA TABLE ── */
-.data-table {
-    width: 100%; border-collapse: collapse;
-    font-size: 10px; table-layout: auto;
-}
-.data-table thead tr { background: var(--surface-3); border-bottom: 1.5px solid var(--border); }
-.data-table th {
-    padding: 6px 8px; font-weight: 700; color: var(--ink-2);
-    text-transform: uppercase; letter-spacing: 0.05em;
-    font-size: 9px; white-space: nowrap; text-align: left;
-}
-.data-table th.r { text-align: right; }
-.data-table td {
-    padding: 5px 8px; border-bottom: 1px solid var(--border);
-    vertical-align: middle;
-}
-.data-table td.r  { text-align: right; }
-.data-table .td-num { font-family: 'JetBrains Mono', monospace; font-weight: 600; color: var(--ink); }
-.data-table tbody tr:hover { background: var(--surface-2); }
+/* ── DATA TABLE ── */
+.data-table { width:100%; border-collapse:collapse; font-size:10px; table-layout:auto; }
+.data-table thead tr { background:var(--s3); border-bottom:2px solid var(--border); }
+.data-table th { padding:7px 9px; font-weight:700; color:var(--ink2); text-transform:uppercase; letter-spacing:.05em; font-size:8.5px; white-space:nowrap; text-align:left; }
+.data-table th.r { text-align:right; }
+.data-table td { padding:6px 9px; border-bottom:1px solid var(--border); vertical-align:middle; font-size:10px; }
+.data-table td.r { text-align:right; }
+.data-table .td-num { font-family:'JetBrains Mono',monospace; font-weight:600; color:var(--ink); }
+.data-table tbody tr:nth-child(even) { background:var(--s2); }
+.data-table tfoot tr { background:var(--sun-lt); border-top:2px solid #fde68a; }
 
 /* ── INVERTER TABLE ── */
-.inv-table { width: 100%; border-collapse: collapse; font-size: 10px; table-layout: fixed; }
-.inv-table thead tr { background: var(--surface-3); border-bottom: 1.5px solid var(--border); }
-.inv-table th {
-    padding: 6px 8px; font-weight: 700; color: var(--ink-2);
-    text-transform: uppercase; letter-spacing: 0.05em;
-    font-size: 9px; white-space: nowrap; text-align: right;
-}
-.inv-table th:first-child  { text-align: left; width: 30%; }
-.inv-table th:nth-child(2) { width: 18%; }
-.inv-table th:nth-child(3) { width: 13%; }
-.inv-table th:nth-child(4) { width: 13%; }
-.inv-table th:nth-child(5) { width: 13%; }
-.inv-table th:last-child   { text-align: center; width: 13%; }
-.inv-table td { padding: 5px 8px; border-bottom: 1px solid var(--border); vertical-align: middle; text-align: right; }
-.inv-table td:first-child { text-align: left; padding-left: 16px; color: var(--ink-2); }
-.inv-table td:last-child  { text-align: center; }
-.inv-table .td-num { font-family: 'JetBrains Mono', monospace; font-weight: 600; color: var(--ink); }
-.inv-table .td-cap { color: var(--ink-3); }
-.inv-table .tr-block td { padding: 5px 8px; font-weight: 700; color: var(--sun-dark); background: var(--sun-light); text-align: left; }
+.inv-table { width:100%; border-collapse:collapse; font-size:10px; table-layout:fixed; }
+.inv-table thead tr { background:var(--s3); border-bottom:2px solid var(--border); }
+.inv-table th { padding:7px 9px; font-weight:700; color:var(--ink2); text-transform:uppercase; letter-spacing:.05em; font-size:8.5px; white-space:nowrap; text-align:right; }
+.inv-table th:first-child { text-align:left; width:32%; }
+.inv-table th:nth-child(2) { width:17%; }
+.inv-table th:nth-child(3) { width:13%; }
+.inv-table th:nth-child(4) { width:13%; }
+.inv-table th:nth-child(5) { width:13%; }
+.inv-table th:last-child   { text-align:center; width:12%; }
+.inv-table td { padding:5px 9px; border-bottom:1px solid var(--border); vertical-align:middle; text-align:right; }
+.inv-table td:first-child { text-align:left; padding-left:18px; color:var(--ink2); }
+.inv-table td:last-child  { text-align:center; }
+.inv-table .td-num { font-family:'JetBrains Mono',monospace; font-weight:600; color:var(--ink); }
+.inv-table .td-cap { color:var(--ink3); }
+.inv-table .tr-block td { padding:6px 9px; font-weight:700; color:var(--sun-dk); background:var(--sun-lt); text-align:left; border-left:3px solid var(--sun); letter-spacing:.03em; font-size:9px; text-transform:uppercase; }
+.inv-table tbody tr:nth-child(even):not(.tr-block) { background:var(--s2); }
 
-/* ── ALARM TABLE SEVERITY PILLS ── */
-.sev-pill {
-    font-size: 9px; font-weight: 700;
-    padding: 2px 7px; border-radius: 99px;
-    display: inline-block; white-space: nowrap;
-}
-.sev-critical { background: var(--red-bg);    color: var(--red);    border: 1px solid var(--red-border); }
-.sev-major    { background: var(--orange-bg); color: var(--orange); border: 1px solid var(--orange-border); }
-.sev-minor    { background: var(--sun-light); color: var(--sun-dark); border: 1px solid #fde68a; }
-.sev-info     { background: var(--blue-bg);   color: var(--blue);   border: 1px solid var(--blue-border); }
-.sev-default  { background: var(--surface-3); color: var(--ink-3);  border: 1px solid var(--border); }
+/* ── PILLS ── */
+.status-pill { font-size:8.5px; font-weight:700; padding:2px 8px; border-radius:99px; display:inline-block; white-space:nowrap; }
+.status-online  { background:var(--green-bg); color:var(--green); border:1px solid var(--green-bd); }
+.status-offline { background:var(--red-bg);   color:var(--red);   border:1px solid var(--red-bd); }
+.sev-pill     { font-size:8.5px; font-weight:700; padding:2px 8px; border-radius:99px; display:inline-block; white-space:nowrap; }
+.sev-critical { background:var(--red-bg);    color:var(--red);    border:1px solid var(--red-bd); }
+.sev-major    { background:var(--orange-bg); color:var(--orange); border:1px solid var(--orange-bd); }
+.sev-minor    { background:var(--sun-lt);    color:var(--sun-dk); border:1px solid #fde68a; }
+.sev-info     { background:var(--blue-bg);   color:var(--blue);   border:1px solid var(--blue-bd); }
+.sev-default  { background:var(--s3);        color:var(--ink3);   border:1px solid var(--border); }
 
-/* ── STATUS PILL ── */
-.status-pill { font-size: 9px; font-weight: 700; padding: 2px 7px; border-radius: 99px; display: inline-block; white-space: nowrap; }
-.status-online  { background: var(--green-bg); color: var(--green); border: 1px solid var(--green-border); }
-.status-offline { background: var(--red-bg);   color: var(--red);   border: 1px solid var(--red-border); }
+/* ── NO DATA ── */
+.no-data { text-align:center; padding:20px; color:var(--ink4); font-size:10px; background:var(--s2); border-radius:var(--r); border:1px dashed var(--border); }
 
-/* ── NO-DATA PLACEHOLDER ── */
-.no-data {
-    text-align: center; padding: 18px;
-    color: var(--ink-4); font-size: 10px;
-    background: var(--surface-2); border-radius: var(--r);
-    border: 1px dashed var(--border);
-}
-
-/* ── RANGE: SUMMARY STAT TILES ── */
-.range-kpi-strip { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--gap); }
-.range-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--sh-md); overflow: hidden; }
-.range-card-header { padding: 8px var(--pad); background: linear-gradient(90deg, var(--sun-glow), transparent); border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 8px; }
-
-/* ── ALARM SUMMARY STRIP (range report) ── */
-.alarm-summary-strip {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: var(--gap);
-    margin-bottom: 10px;
-}
-.alarm-sum-tile {
-    border-radius: var(--r);
-    padding: 8px 10px;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    border: 1px solid;
-}
-.alarm-sum-tile.sev-crit  { background: var(--red-bg);    border-color: var(--red-border); }
-.alarm-sum-tile.sev-maj   { background: var(--orange-bg); border-color: var(--orange-border); }
-.alarm-sum-tile.sev-min   { background: var(--sun-light); border-color: #fde68a; }
-.alarm-sum-tile.sev-inf   { background: var(--blue-bg);   border-color: var(--blue-border); }
-.alarm-sum-tile.sev-all   { background: var(--surface-3); border-color: var(--border); }
-.asm-count { font-size: 22px; font-weight: 700; font-family: 'JetBrains Mono', monospace; line-height: 1; }
-.sev-crit .asm-count { color: var(--red); }
-.sev-maj  .asm-count { color: var(--orange); }
-.sev-min  .asm-count { color: var(--sun-dark); }
-.sev-inf  .asm-count { color: var(--blue); }
-.sev-all  .asm-count { color: var(--ink-2); }
-.asm-label { font-size: 9.5px; font-weight: 700; color: var(--ink-2); }
-.asm-hint  { font-size: 9px; color: var(--ink-4); margin-top: 1px; }
+/* ── RANGE CARD ── */
+.range-card        { background:var(--surface); border:1px solid var(--border); border-radius:var(--r-lg); box-shadow:var(--sh-md); overflow:hidden; }
+.range-card-header { padding:9px var(--pad); background:linear-gradient(90deg,var(--sun-glow),transparent); border-bottom:1px solid var(--border); display:flex; align-items:center; gap:8px; }
 
 /* ── FOOTER ── */
 .report-footer {
-    display: flex; align-items: center; justify-content: space-between;
-    padding: 7px 12px; background: var(--surface);
-    border: 1px solid var(--border); border-radius: var(--r);
-    font-size: 9px; color: var(--ink-4); page-break-inside: avoid;
+    border-top:3px solid var(--sun); background:var(--surface);
+    border:1px solid var(--border); border-radius:var(--r);
+    page-break-inside:avoid; overflow:hidden;
 }
-.footer-brand { font-weight: 700; color: var(--sun); font-size: 10px; }
+.footer-inner { padding:8px var(--pad); display:flex; align-items:center; justify-content:space-between; }
+.footer-brand { font-weight:700; color:var(--sun); font-size:10.5px; }
+.footer-meta  { font-size:9px; color:var(--ink4); }
 
 /* ── PRINT ── */
 @media print {
-    body { background: #fff; padding: 0; margin: 0; }
-    .wrap { gap: 6px; }
-    .plant-card    { box-shadow: none; page-break-inside: auto; }
-    .kpi-strip     { page-break-inside: avoid; }
-    .three-col     { page-break-inside: auto; }
-    .report-footer { page-break-inside: avoid; }
+    body { background:#fff; padding:0; }
+    .wrap { gap:8px; }
+    .plant-card,.sec-card { box-shadow:none; page-break-inside:auto; }
+    .kpi-strip { page-break-inside:avoid; }
+    .report-footer { page-break-inside:avoid; }
+    .inv-table tbody tr:nth-child(even):not(.tr-block) { background:var(--s2) !important; }
 }
 """
-
 
 class HTMLReportGenerator:
 
@@ -388,7 +235,6 @@ class HTMLReportGenerator:
             end_date        =payload.get("end_date", ""),
             summary         =payload.get("summary", {}),
             daily_summaries =payload.get("daily_summaries", []),
-            alarms          =payload.get("alarms", []),
         )
 
     # ──────────────────────────────────────────────────────────
@@ -410,16 +256,19 @@ class HTMLReportGenerator:
 
 <!-- ══ MASTHEAD ══ -->
 <div class="masthead">
-    <div class="mh-brand">
-        <div class="mh-sun">&#9728;</div>
-        <div>
-            <div class="mh-title">Solar Plant Daily Report</div>
-            <div class="mh-sub">IntelliSolar Monitoring System</div>
+    <div class="mh-accent"></div>
+    <div class="mh-body">
+        <div class="mh-brand">
+            <div class="mh-sun">&#9728;</div>
+            <div>
+                <div class="mh-title">Solar Plant Daily Report</div>
+                <div class="mh-sub">IntelliSolar Monitoring System</div>
+            </div>
         </div>
-    </div>
-    <div class="mh-right">
-        <div class="mh-tenant">{{ tenant.get('name', 'IntelliSolar') }}</div>
-        <div class="mh-date">{{ report_date }}</div>
+        <div class="mh-right">
+            <div class="mh-tenant">{{ tenant.get('name', 'IntelliSolar') }}</div>
+            <div class="mh-date">{{ report_date }}</div>
+        </div>
     </div>
 </div>
 
@@ -428,7 +277,6 @@ class HTMLReportGenerator:
 {% set info         = p.get('plant_info', {}) %}
 {% set hier         = p.get('hierarchy', []) %}
 {% set show_hier    = p.get('show_hierarchy', False) %}
-{% set alarms       = p.get('alarms', []) %}
 
 {% set loc_parts = [] %}
 {% if info.get('city')    %}{% set _ = loc_parts.append(info.get('city'))    %}{% endif %}
@@ -446,10 +294,16 @@ class HTMLReportGenerator:
 {% set today_import  = s.get('today_import_kwh',           0) | float %}
 {% set total_import  = s.get('total_import_kwh',           0) | float %}
 {% set pr            = s.get('pr',                         0) | float %}
+{% set ac_pr         = s.get('ac_pr',                      0) | float %}
+{% set dc_pr         = s.get('dc_pr',                      0) | float %}
 {% set ac_cuf        = s.get('ac_cuf',                     0) | float %}
 {% set dc_cuf        = s.get('dc_cuf',                     0) | float %}
-{% set act_alert     = s.get('active_alert_count',         0) | int   %}
-{% set inactive_comp = s.get('inactive_component_count',   0) | int   %}
+{% set energy_yield  = s.get('energy_yield',               0) | float %}
+{% set inactive_comp    = s.get('inactive_component_count',  0) | int   %}
+{% set active_comp      = s.get('active_component_count',     0) | int   %}
+{% set active_alerts    = s.get('active_alert_count',          0) | int   %}
+{% set active_alarms    = s.get('active_alarm_count',          0) | int   %}
+{% set resolved_alarms  = s.get('resolved_alarm_count',        0) | int   %}
 {% set dc_cap        = info.get('dc_capacity_kw',          0) | float %}
 {% set ac_cap        = info.get('ac_capacity_kw',          0) | float %}
 {% set last_data_at  = s.get('last_data_at', '&#8212;') %}
@@ -480,11 +334,11 @@ class HTMLReportGenerator:
         <div class="kpi-unit">kW</div>
         <div class="kpi-lbl">Current Power</div>
     </div>
-    <div class="kpi {% if act_alert > 0 %}kpi-red{% else %}kpi-green{% endif %}">
-        <div class="kpi-icon">{% if act_alert > 0 %}&#128680;{% else %}&#9989;{% endif %}</div>
-        <div class="kpi-val">{{ act_alert }}</div>
-        <div class="kpi-unit">total</div>
-        <div class="kpi-lbl">Active Alerts</div>
+    <div class="kpi kpi-green">
+        <div class="kpi-icon">&#127793;</div>
+        <div class="kpi-val">{{ "%.2f" | format(energy_yield) }}</div>
+        <div class="kpi-unit">kWh/kW</div>
+        <div class="kpi-lbl">Energy Yield</div>
     </div>
 </div>
 
@@ -571,7 +425,7 @@ class HTMLReportGenerator:
                 <div class="sec-icon si-blue">&#128202;</div>
                 <span class="sec-title">Performance</span>
             </div>
-            <div class="g3">
+            <div class="g6">
                 <div class="mt {% if ac_cuf >= 20 %}good{% elif ac_cuf >= 10 %}warn{% else %}bad{% endif %}">
                     <div class="mt-lbl">AC CUF</div>
                     <div class="mt-val">{{ "%.2f" | format(ac_cuf) }}</div>
@@ -587,101 +441,65 @@ class HTMLReportGenerator:
                     <div class="mt-val">{{ "%.2f" | format(pr) }}</div>
                     <div class="mt-unit">%</div>
                 </div>
+                <div class="mt">
+                    <div class="mt-lbl">AC PR</div>
+                    <div class="mt-val">{{ "%.2f" | format(ac_pr) }}</div>
+                    <div class="mt-unit">%</div>
+                </div>
+                <div class="mt">
+                    <div class="mt-lbl">DC PR</div>
+                    <div class="mt-val">{{ "%.2f" | format(dc_pr) }}</div>
+                    <div class="mt-unit">%</div>
+                </div>
+                <div class="mt">
+                    <div class="mt-lbl">Energy Yield</div>
+                    <div class="mt-val">{{ "%.2f" | format(energy_yield) }}</div>
+                    <div class="mt-unit">kWh/kW</div>
+                </div>
             </div>
         </div>
 
         <div class="divider"></div>
 
-        <!-- ── HEALTH + ALARMS (2-col) ── -->
-        <div class="two-col">
-
-            <div>
-                <div class="sec-head">
-                    <div class="sec-icon si-ink">&#128268;</div>
-                    <span class="sec-title">Plant Health</span>
-                </div>
-                <div class="g2">
-                    <div class="mt {% if inactive_comp == 0 %}good{% elif inactive_comp > 0 %}warn{% endif %}">
-                        <div class="mt-lbl">Inactive Components</div>
-                        <div class="mt-val">{{ inactive_comp }}</div>
-                        <div class="mt-unit">components</div>
-                    </div>
-                    <div class="mt {% if act_alert == 0 %}good{% else %}bad{% endif %}">
-                        <div class="mt-lbl">Active Alerts</div>
-                        <div class="mt-val">{{ act_alert }}</div>
-                        <div class="mt-unit">alerts</div>
-                    </div>
-                </div>
-            </div>
-
-            <div>
-                <div class="sec-head">
-                    <div class="sec-icon si-red">&#9888;</div>
-                    <span class="sec-title">Alarms</span>
-                </div>
-                <div class="alarm-wrap">
-                    <div class="alarm-badge {% if act_alert > 0 %}has-alarm{% else %}no-alarm{% endif %}">
-                        <div class="alarm-count">{{ act_alert }}</div>
-                        <div class="alarm-meta">
-                            <div class="alarm-type">Active</div>
-                            <div class="alarm-hint">{% if act_alert > 0 %}Attention{% else %}Clear{% endif %}</div>
-                        </div>
-                    </div>
-                    <div class="alarm-badge {% if alarms | length > 0 %}has-alarm{% else %}no-alarm{% endif %}">
-                        <div class="alarm-count">{{ alarms | length }}</div>
-                        <div class="alarm-meta">
-                            <div class="alarm-type">Logged Today</div>
-                            <div class="alarm-hint">{% if alarms | length > 0 %}Review below{% else %}Clear{% endif %}</div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- ══ ALARM DETAILS TABLE ══ -->
-        {% if alarms %}
-        <div class="divider"></div>
-        <div style="page-break-inside:avoid">
+        <!-- ── HEALTH ── -->
+        <div>
             <div class="sec-head">
-                <div class="sec-icon si-red">&#128680;</div>
-                <span class="sec-title">Alarm Details ({{ alarms | length }})</span>
+                <div class="sec-icon si-ink">&#128268;</div>
+                <span class="sec-title">Plant Health</span>
             </div>
-            <table class="data-table">
-                <thead>
-                    <tr>
-                        <th>Alarm Name</th>
-                        <th>Device / Component</th>
-                        <th>Severity</th>
-                        <th>Status</th>
-                        <th>Raised At</th>
-                        <th>Cleared At</th>
-                    </tr>
-                </thead>
-                <tbody>
-                {% for alarm in alarms %}
-                {% set sev = (alarm.get('severity') or alarm.get('alarm_severity') or 'info') | lower %}
-                <tr>
-                    <td>{{ alarm.get('alarm_name') or alarm.get('name') or '—' }}</td>
-                    <td>{{ alarm.get('component_name') or alarm.get('device_name') or '—' }}</td>
-                    <td>
-                        <span class="sev-pill
-                            {% if sev == 'critical' %}sev-critical
-                            {% elif sev == 'major'   %}sev-major
-                            {% elif sev == 'minor'   %}sev-minor
-                            {% elif sev == 'info'    %}sev-info
-                            {% else                  %}sev-default{% endif %}">
-                            {{ sev | upper }}
-                        </span>
-                    </td>
-                    <td>{{ alarm.get('status') or alarm.get('alarm_status') or '—' }}</td>
-                    <td class="td-num">{{ (alarm.get('raised_at') or alarm.get('created_at') or '—') | string | truncate(16, true, '') }}</td>
-                    <td class="td-num">{{ (alarm.get('cleared_at') or '—') | string | truncate(16, true, '') }}</td>
-                </tr>
-                {% endfor %}
-                </tbody>
-            </table>
+            <div class="g3">
+                <div class="mt {% if active_alerts == 0 %}good{% else %}bad{% endif %}">
+                    <div class="mt-lbl">Active Alerts</div>
+                    <div class="mt-val">{{ active_alerts }}</div>
+                    <div class="mt-unit">{% if active_alerts == 1 %}alert{% else %}alerts{% endif %}</div>
+                </div>
+                <div class="mt {% if active_alarms == 0 %}good{% else %}bad{% endif %}">
+                    <div class="mt-lbl">Active Alarms</div>
+                    <div class="mt-val">{{ active_alarms }}</div>
+                    <div class="mt-unit">{% if active_alarms == 1 %}alarm{% else %}alarms{% endif %}</div>
+                </div>
+                <div class="mt {% if resolved_alarms > 0 %}good{% endif %}">
+                    <div class="mt-lbl">Resolved Alarms</div>
+                    <div class="mt-val">{{ resolved_alarms }}</div>
+                    <div class="mt-unit">{% if resolved_alarms == 1 %}alarm{% else %}alarms{% endif %}</div>
+                </div>
+                <div class="mt {% if active_comp > 0 %}good{% elif active_comp == 0 %}warn{% endif %}">
+                    <div class="mt-lbl">Active Components</div>
+                    <div class="mt-val">{{ active_comp }}</div>
+                    <div class="mt-unit">components</div>
+                </div>
+                <div class="mt {% if inactive_comp == 0 %}good{% elif inactive_comp > 0 %}warn{% endif %}">
+                    <div class="mt-lbl">Inactive Components</div>
+                    <div class="mt-val">{{ inactive_comp }}</div>
+                    <div class="mt-unit">components</div>
+                </div>
+                <div class="mt {% if last_data_at %}good{% endif %}">
+                    <div class="mt-lbl">Last Data At</div>
+                    <div class="mt-val">{{ last_data_at | string | truncate(19, true, '') }}</div>
+                    <div class="mt-unit">timestamp</div>
+                </div>
+            </div>
         </div>
-        {% endif %}
 
         <!-- ══ INVERTER HIERARCHY TABLE ══ -->
         {% if hier and hier | length > 0 %}
@@ -735,8 +553,10 @@ class HTMLReportGenerator:
 
 <!-- ══ FOOTER ══ -->
 <div class="report-footer">
-    <span>Generated on <strong>{{ report_date }}</strong> &nbsp;&middot;&nbsp; IntelliSolar Monitoring System</span>
-    <span class="footer-brand">&#9728; IntelliSolar</span>
+    <div class="footer-inner">
+        <span class="footer-meta">Generated on <strong>{{ report_date }}</strong> &nbsp;&middot;&nbsp; IntelliSolar Monitoring System</span>
+        <span class="footer-brand">&#9728; IntelliSolar</span>
+    </div>
 </div>
 
 </div>
@@ -779,6 +599,9 @@ class HTMLReportGenerator:
 {% set tot_gen  = summary.get('total_generation', 0) | float %}
 {% set avg_pr   = summary.get('avg_pr',           0) | float %}
 {% set avg_cuf  = summary.get('avg_cuf',          0) | float %}
+{% set avg_ac_pr = summary.get('avg_ac_pr',       0) | float %}
+{% set avg_dc_pr = summary.get('avg_dc_pr',       0) | float %}
+{% set avg_yield = summary.get('avg_energy_yield', 0) | float %}
 {% set days     = summary.get('days',             0) | int   %}
 
 <!-- ══ PLANT INFO + RANGE KPIs ══ -->
@@ -801,7 +624,7 @@ class HTMLReportGenerator:
         </div>
     </div>
     <div style="padding: 10px 14px;">
-        <div class="range-kpi-strip">
+        <div class="kpi-strip">
             <div class="kpi">
                 <div class="kpi-icon">&#9889;</div>
                 <div class="kpi-val">{{ "{:,.0f}".format(tot_gen) }}</div>
@@ -819,6 +642,24 @@ class HTMLReportGenerator:
                 <div class="kpi-val">{{ "%.2f" | format(avg_cuf) }}</div>
                 <div class="kpi-unit">%</div>
                 <div class="kpi-lbl">Average AC CUF</div>
+            </div>
+            <div class="kpi kpi-blue">
+                <div class="kpi-icon">&#128202;</div>
+                <div class="kpi-val">{{ "%.2f" | format(avg_ac_pr) }}</div>
+                <div class="kpi-unit">%</div>
+                <div class="kpi-lbl">Average AC PR</div>
+            </div>
+            <div class="kpi kpi-blue">
+                <div class="kpi-icon">&#128202;</div>
+                <div class="kpi-val">{{ "%.2f" | format(avg_dc_pr) }}</div>
+                <div class="kpi-unit">%</div>
+                <div class="kpi-lbl">Average DC PR</div>
+            </div>
+            <div class="kpi kpi-green">
+                <div class="kpi-icon">&#127793;</div>
+                <div class="kpi-val">{{ "%.2f" | format(avg_yield) }}</div>
+                <div class="kpi-unit">kWh/kW</div>
+                <div class="kpi-lbl">Average Yield</div>
             </div>
         </div>
     </div>
@@ -847,29 +688,26 @@ class HTMLReportGenerator:
                     <th class="r">Generation (kWh)</th>
                     <th class="r">Power (kW)</th>
                     <th class="r">PR (%)</th>
+                    <th class="r">AC PR (%)</th>
+                    <th class="r">DC PR (%)</th>
                     <th class="r">AC CUF (%)</th>
-                    <th class="r">Alarms</th>
+                    <th class="r">Yield</th>
                 </tr>
             </thead>
             <tbody>
             {% set ns = namespace(total_gen=0, row_num=1) %}
             {% for row in daily_summaries %}
             {% set ns.total_gen = ns.total_gen + row.get('generation', 0) | float %}
-            {% set day_alarm_count = row.get('alarm_count', 0) | int %}
             <tr>
                 <td style="color:var(--ink-4);font-size:9px;">{{ ns.row_num }}</td>
                 <td><strong>{{ row.get('date', '—') }}</strong></td>
                 <td class="r td-num">{{ "%.2f" | format(row.get('generation', 0) | float) }}</td>
                 <td class="r td-num">{{ "%.2f" | format(row.get('power_kw', 0) | float) }}</td>
                 <td class="r td-num">{{ "%.2f" | format(row.get('pr', 0) | float) }}</td>
+                <td class="r td-num">{{ "%.2f" | format(row.get('ac_pr', 0) | float) }}</td>
+                <td class="r td-num">{{ "%.2f" | format(row.get('dc_pr', 0) | float) }}</td>
                 <td class="r td-num">{{ "%.2f" | format(row.get('ac_cuf', 0) | float) }}</td>
-                <td class="r">
-                    {% if day_alarm_count > 0 %}
-                    <span class="sev-pill sev-major">{{ day_alarm_count }}</span>
-                    {% else %}
-                    <span style="color:var(--green);font-weight:700;font-size:10px;">&#10003;</span>
-                    {% endif %}
-                </td>
+                <td class="r td-num">{{ "%.2f" | format(row.get('energy_yield', 0) | float) }}</td>
             </tr>
             {% set ns.row_num = ns.row_num + 1 %}
             {% endfor %}
@@ -880,8 +718,10 @@ class HTMLReportGenerator:
                     <td class="r td-num">{{ "{:,.2f}".format(tot_gen) }}</td>
                     <td class="r" style="color:var(--ink-3)">—</td>
                     <td class="r td-num">{{ "%.2f" | format(avg_pr) }}</td>
+                    <td class="r td-num">{{ "%.2f" | format(avg_ac_pr) }}</td>
+                    <td class="r td-num">{{ "%.2f" | format(avg_dc_pr) }}</td>
                     <td class="r td-num">{{ "%.2f" | format(avg_cuf) }}</td>
-                    <td class="r td-num">{{ alarms | length }}</td>
+                    <td class="r td-num">{{ "%.2f" | format(avg_yield) }}</td>
                 </tr>
             </tfoot>
         </table>
@@ -890,117 +730,6 @@ class HTMLReportGenerator:
         {% endif %}
     </div>
 </div>
-
-<!-- ══ ALARMS TABLE ══ -->
-{% if alarms %}
-{% set crit_count   = alarms | selectattr('severity', 'equalto', 'critical') | list | length %}
-{% set major_count  = alarms | selectattr('severity', 'equalto', 'major')    | list | length %}
-{% set minor_count  = alarms | selectattr('severity', 'equalto', 'minor')    | list | length %}
-{% set info_count   = alarms | selectattr('severity', 'equalto', 'info')     | list | length %}
-<div class="plant-card">
-    <div class="plant-header">
-        <div class="ph-dot" style="background:var(--red);box-shadow:0 0 5px rgba(220,38,38,0.45)"></div>
-        <div class="ph-name">Alarms During Period</div>
-        <div class="ph-tags">
-            <span class="tag" style="background:var(--red-bg);color:var(--red);border:1px solid var(--red-border)">
-                {{ alarms | length }} total
-            </span>
-            {% if crit_count > 0 %}
-            <span class="tag" style="background:var(--red-bg);color:var(--red);border:1px solid var(--red-border)">
-                {{ crit_count }} Critical
-            </span>
-            {% endif %}
-            {% if major_count > 0 %}
-            <span class="tag" style="background:var(--orange-bg);color:var(--orange);border:1px solid var(--orange-border)">
-                {{ major_count }} Major
-            </span>
-            {% endif %}
-            {% if minor_count > 0 %}
-            <span class="tag" style="background:var(--sun-light);color:var(--sun-dark);border:1px solid #fde68a">
-                {{ minor_count }} Minor
-            </span>
-            {% endif %}
-        </div>
-    </div>
-    <div class="plant-body">
-
-        <!-- Alarm summary tiles -->
-        <div class="alarm-summary-strip">
-            <div class="alarm-sum-tile sev-all">
-                <div class="asm-count">{{ alarms | length }}</div>
-                <div>
-                    <div class="asm-label">Total Alarms</div>
-                    <div class="asm-hint">{{ start_date }} &#8594; {{ end_date }}</div>
-                </div>
-            </div>
-            <div class="alarm-sum-tile sev-crit">
-                <div class="asm-count">{{ crit_count }}</div>
-                <div>
-                    <div class="asm-label">Critical</div>
-                    <div class="asm-hint">Immediate action</div>
-                </div>
-            </div>
-            <div class="alarm-sum-tile sev-maj">
-                <div class="asm-count">{{ major_count }}</div>
-                <div>
-                    <div class="asm-label">Major</div>
-                    <div class="asm-hint">Needs attention</div>
-                </div>
-            </div>
-            <div class="alarm-sum-tile sev-min">
-                <div class="asm-count">{{ minor_count }}</div>
-                <div>
-                    <div class="asm-label">Minor / Info</div>
-                    <div class="asm-hint">Low priority</div>
-                </div>
-            </div>
-        </div>
-
-        <div class="sec-head">
-            <div class="sec-icon si-red">&#128680;</div>
-            <span class="sec-title">Alarm Log — {{ start_date }} &#8594; {{ end_date }}</span>
-        </div>
-        <table class="data-table">
-            <thead>
-                <tr>
-                    <th>#</th>
-                    <th>Date</th>
-                    <th>Alarm Name</th>
-                    <th>Device / Component</th>
-                    <th>Severity</th>
-                    <th>Status</th>
-                    <th>Raised At</th>
-                    <th>Cleared At</th>
-                </tr>
-            </thead>
-            <tbody>
-            {% for alarm in alarms %}
-            {% set sev = (alarm.get('severity') or alarm.get('alarm_severity') or 'info') | lower %}
-            <tr>
-                <td style="color:var(--ink-4);font-size:9px;">{{ loop.index }}</td>
-                <td><strong>{{ alarm.get('date', '—') }}</strong></td>
-                <td>{{ alarm.get('alarm_name') or alarm.get('name') or '—' }}</td>
-                <td>{{ alarm.get('component_name') or alarm.get('device_name') or '—' }}</td>
-                <td>
-                    <span class="sev-pill
-                        {% if sev == 'critical' %}sev-critical
-                        {% elif sev == 'major'   %}sev-major
-                        {% elif sev == 'minor'   %}sev-minor
-                        {% elif sev == 'info'    %}sev-info
-                        {% else                  %}sev-default{% endif %}">
-                        {{ sev | upper }}
-                    </span>
-                </td>
-                <td>{{ alarm.get('status') or alarm.get('alarm_status') or '—' }}</td>
-                <td class="td-num">{{ (alarm.get('raised_at') or alarm.get('created_at') or '—') | string | truncate(16, true, '') }}</td>
-                <td class="td-num">{{ (alarm.get('cleared_at') or '—') | string | truncate(16, true, '') }}</td>
-            </tr>
-            {% endfor %}
-            </tbody>
-        </table>
-    </div>
-</div>
-{% endif %}
 
 <!-- ══ FOOTER ══ -->
 <div class="report-footer">

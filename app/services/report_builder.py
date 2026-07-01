@@ -36,8 +36,6 @@ class ReportBuilder:
         user       = await self.repo.get_user_by_plant_id(plant_id)   or {}
         components = await self.repo.get_plant_components(plant_id)   or []
 
-        alarms = await self.repo.get_plant_alarms(plant_id, report_date) or []
-
         history_data = await self.repo.get_history_device_data(plant_id, report_date) or []
         today_data   = await self.repo.get_today_device_data(plant_id, report_date)   or []
 
@@ -79,7 +77,6 @@ class ReportBuilder:
             "plant"    : plant,
             "summary"  : summary,
             "hierarchy": hierarchy,
-            "alarms"   : alarms,
             "message"  : whatsapp_message,
             "pdf_url"  : None,
         }
@@ -94,7 +91,6 @@ class ReportBuilder:
                             "plant_info"    : plant,
                             "summary"       : summary,
                             "hierarchy"     : hierarchy,
-                            "alarms"        : alarms,
                             "show_hierarchy": show_hierarchy,
                         }
                     ],
@@ -135,8 +131,6 @@ class ReportBuilder:
         """
         Aggregate multiple daily reports into a single summary.
         Generates a PDF by default (generate_pdf=True).
-        Collects all alarms across the date range and includes
-        per-day alarm_count in daily_summaries for the table.
         """
 
         plant  = await self.repo.get_plant(plant_id)              or {}
@@ -146,10 +140,12 @@ class ReportBuilder:
         total_generation = 0.0
         total_pr         = 0.0
         total_cuf        = 0.0
+        total_ac_pr      = 0.0
+        total_dc_pr      = 0.0
+        total_energy_yield = 0.0
         days             = 0
         daily_rows       = []
         daily_summaries  = []
-        all_alarms       = []
 
         current_date = start_date
         while current_date <= end_date:
@@ -159,15 +155,20 @@ class ReportBuilder:
                 show_hierarchy=False,
             )
             summary      = daily["summary"]
-            day_alarms   = daily.get("alarms", [])
 
             generation   = float(summary.get("today_generation_kwh") or 0)
             pr_day       = float(summary.get("pr")                   or 0)
             cuf_day      = float(summary.get("ac_cuf")               or 0)  
+            ac_pr_day    = float(summary.get("ac_pr")                or 0)
+            dc_pr_day    = float(summary.get("dc_pr")                or 0)
+            yield_day    = float(summary.get("energy_yield")         or 0)
 
             total_generation += generation
             total_pr         += pr_day
             total_cuf        += cuf_day
+            total_ac_pr      += ac_pr_day
+            total_dc_pr      += dc_pr_day
+            total_energy_yield += yield_day
 
             daily_rows.append(f"{current_date.strftime('%d %b')} → {generation:,.1f} kWh")
 
@@ -177,20 +178,19 @@ class ReportBuilder:
                 "pr"         : round(pr_day, 2),
                 "ac_cuf"     : round(cuf_day, 2),
                 "power_kw"   : float(summary.get("power_kw") or 0),
-                "alarm_count": len(day_alarms),
+                "energy_yield": round(yield_day, 2),
+                "ac_pr"      : round(ac_pr_day, 2),
+                "dc_pr"      : round(dc_pr_day, 2),
             })
-
-            # ── collect alarms with date stamped ──────────────
-            for alarm in day_alarms:
-                alarm_copy = dict(alarm)
-                alarm_copy.setdefault("date", str(current_date))
-                all_alarms.append(alarm_copy)
 
             days         += 1
             current_date += timedelta(days=1)
 
         avg_pr  = round(total_pr  / days, 2) if days else 0.0
         avg_cuf = round(total_cuf / days, 2) if days else 0.0
+        avg_ac_pr = round(total_ac_pr / days, 2) if days else 0.0
+        avg_dc_pr = round(total_dc_pr / days, 2) if days else 0.0
+        avg_energy_yield = round(total_energy_yield / days, 2) if days else 0.0
 
         message = (
             f"📊 *Solar Performance Report*\n\n"
@@ -203,10 +203,12 @@ class ReportBuilder:
             f"{total_generation:,.1f} kWh\n\n"
             f"📈 Average PR\n"
             f"{avg_pr:.2f}%\n\n"
+            f"📈 Average AC/DC PR\n"
+            f"{avg_ac_pr:.2f}% / {avg_dc_pr:.2f}%\n\n"
             f"🔋 Average CUF\n"
             f"{avg_cuf:.2f}%\n\n"
-            f"🚨 Total Alarms\n"
-            f"{len(all_alarms)}\n\n"
+            f"🌱 Average Yield\n"
+            f"{avg_energy_yield:.2f} kWh/kW\n\n"
             f"📆 Daily Generation\n"
             + "\n".join(daily_rows[:30])
         )
@@ -215,6 +217,9 @@ class ReportBuilder:
             "total_generation": total_generation,
             "avg_pr"          : avg_pr,
             "avg_cuf"         : avg_cuf,
+            "avg_ac_pr"       : avg_ac_pr,
+            "avg_dc_pr"       : avg_dc_pr,
+            "avg_energy_yield": avg_energy_yield,
             "days"            : days,
         }
 
@@ -222,7 +227,6 @@ class ReportBuilder:
             "message"        : message,
             "summary"        : range_summary,
             "daily_summaries": daily_summaries,
-            "alarms"         : all_alarms,
             "pdf_url"        : None,
         }
 
@@ -237,7 +241,6 @@ class ReportBuilder:
                         "end_date"       : str(end_date),
                         "summary"        : range_summary,
                         "daily_summaries": daily_summaries,
-                        "alarms"         : all_alarms,
                     }
                 )
 
@@ -444,6 +447,9 @@ class ReportBuilder:
     # ==========================================================
     # SUMMARY BUILDER
     # ==========================================================
+    
+
+    import json
 
     def _build_summary(
         self,
@@ -453,6 +459,17 @@ class ReportBuilder:
         tenant: dict = {},
         user: dict = {},
     ) -> dict:
+        
+        metrics = stats.get("stats") or {}
+
+        if isinstance(metrics,str):
+            try:
+                metrics = json.loads(metrics)
+            except (TypeError,ValueError):
+                metrics = {}
+        logger.info(f"stats type: {type(stats)}")
+        logger.info(f"metrics type: {type(metrics)}")
+        logger.info(f"metrics value: {metrics}")
         return {
             # ── Identity ──────────────────────────────────────
             "user_full_name": user.get("full_name"),
@@ -470,23 +487,29 @@ class ReportBuilder:
             "date": str(stats.get("date") or report_date),
 
             # ── Generation ────────────────────────────────────
-            "today_generation_kwh": float(stats.get("today_generation_kwh") or 0),
-            "total_generation_kwh": float(stats.get("total_generation_kwh") or 0),
-            "today_export_kwh"    : float(stats.get("today_export_kwh")     or 0),
-            "total_export_kwh"    : float(stats.get("total_export_kwh")     or 0),
-            "today_import_kwh"    : float(stats.get("today_import_kwh")     or 0),
-            "total_import_kwh"    : float(stats.get("total_import_kwh")     or 0),
-            "power_kw"            : float(stats.get("power_kw")             or 0),
-            "import_power_kw"     : float(stats.get("import_power_kw")      or 0),
+            "today_generation_kwh": float(metrics.get("today_generation_kwh") or 0),
+            "total_generation_kwh": float(metrics.get("total_generation_kwh") or 0),
+            "today_export_kwh"    : float(metrics.get("today_export_kwh")     or 0),
+            "total_export_kwh"    : float(metrics.get("total_export_kwh")     or 0),
+            "today_import_kwh"    : float(metrics.get("today_import_kwh")     or 0),
+            "total_import_kwh"    : float(metrics.get("total_import_kwh")     or 0),
+            "power_kw"            : float(metrics.get("power_kw")             or 0),
+            "import_power_kw"     : float(metrics.get("import_power_kw")      or 0),
 
             # ── Performance ───────────────────────────────────
-            "pr"    : float(stats.get("pr")     or 0),
-            "ac_cuf": float(stats.get("ac_cuf") or 0),
-            "dc_cuf": float(stats.get("dc_cuf") or 0),
+            "pr"    : float(metrics.get("pr")     or 0),
+            "ac_cuf": float(metrics.get("ac_cuf") or 0),
+            "dc_cuf": float(metrics.get("dc_cuf") or 0),
+            "dc_pr" : float(metrics.get("dc_pr") or 0),
+            "ac_pr" : float(metrics.get("ac_pr") or 0),
+            "energy_yield" : float(metrics.get("energy_yield") or 0),
 
             # ── Health ────────────────────────────────────────
-            "active_alert_count"      : int(stats.get("active_alert_count")       or 0),
-            "inactive_component_count": int(stats.get("inactive_component_count") or 0),
+            "active_alert_count": int(metrics.get("active_alert_count") or 0),
+            "active_alarm_count": int(metrics.get("active_alarm_count") or 0),
+            "resolved_alarm_count": int(metrics.get("resolved_alarm_count") or 0),
+            "active_component_count": int(metrics.get("active_component_count") or 0),
+            "inactive_component_count": int(metrics.get("inactive_component_count") or 0),
 
             "last_data_at": stats.get("last_data_at"),
         }
@@ -544,9 +567,11 @@ class ReportBuilder:
         plant    = summary.get("plant_name")     or "N/A"
         location = summary.get("plant_location") or "N/A"
 
-        active_alerts = g("active_alert_count")
-        inactive_comp = g("inactive_component_count")
-        alarm_icon    = "🚨" if (active_alerts or inactive_comp) else "✅"
+        inactive_comp    = g("inactive_component_count")
+        active_comp      = g("active_component_count")
+        active_alerts    = g("active_alert_count")
+        active_alarms    = g("active_alarm_count")
+        resolved_alarms  = g("resolved_alarm_count")
 
         lines = [
             f"☀️ *SOLAR REPORT* | {report_date.strftime('%d-%m-%Y')}",
@@ -557,21 +582,30 @@ class ReportBuilder:
             "",
             "━" * 26,
             "⚡ *GENERATION*",
-            f"  Today  : {g('today_generation_kwh'):>10,.1f} kWh",
-            f"  Total  : {g('total_generation_kwh'):>10,.1f} kWh",
-            f"  Power  : {g('power_kw'):>10,.1f} kW",
-            f"  Export : {g('today_export_kwh'):>10,.1f} kWh",
-            f"  Import : {g('today_import_kwh'):>10,.1f} kWh",
+            f"  Today       : {g('today_generation_kwh'):>10,.1f} kWh",
+            f"  Lifetime    : {g('total_generation_kwh'):>10,.1f} kWh",
+            f"  Power       : {g('power_kw'):>10,.1f} kW",
+            f"  Import Pwr  : {g('import_power_kw'):>10,.1f} kW",
+            f"  Export Today: {g('today_export_kwh'):>10,.1f} kWh",
+            f"  Export Life : {g('total_export_kwh'):>10,.1f} kWh",
+            f"  Import Today: {g('today_import_kwh'):>10,.1f} kWh",
+            f"  Import Life : {g('total_import_kwh'):>10,.1f} kWh",
             "",
             "━" * 26,
             "📊 *PERFORMANCE*",
             f"  PR     : {g('pr'):>7.2f} %",
+            f"  AC PR  : {g('ac_pr'):>7.2f} %",
+            f"  DC PR  : {g('dc_pr'):>7.2f} %",
             f"  AC CUF : {g('ac_cuf'):>7.2f} %",
             f"  DC CUF : {g('dc_cuf'):>7.2f} %",
+            f"  Yield  : {g('energy_yield'):>7.2f} kWh/kW",
             "",
             "━" * 26,
-            f"{alarm_icon} *HEALTH*",
+            "✅ *HEALTH*",
             f"  Active Alerts       : {int(active_alerts)}",
+            f"  Active Alarms       : {int(active_alarms)}",
+            f"  Resolved Alarms     : {int(resolved_alarms)}",
+            f"  Active Components   : {int(active_comp)}",
             f"  Inactive Components : {int(inactive_comp)}",
             "",
             "━" * 26,
@@ -604,7 +638,7 @@ class ReportBuilder:
             f"Today Gen  : {float(row.get('today_generation_kwh') or 0):,.1f} kWh",
             f"Alerts     : {int(row.get('active_alert_count') or 0)}",
             f"Inactive   : {int(row.get('inactive_component_count') or 0)} components",
-            f"Last Sync  : {str(row.get('last_data_at') or 'N/A')[:16]}",
+            f"Last Data At  : {str(row.get('last_data_at') or 'N/A')[:16]}",
         ]
 
         return {

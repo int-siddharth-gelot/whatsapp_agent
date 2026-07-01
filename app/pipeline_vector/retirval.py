@@ -50,6 +50,7 @@ class RetrievedChunk:
     bm25_score: float
     source_file: Optional[str]
     page: Optional[int]
+    reranker_score: float | None = None
 
 class AnswerResult(TypedDict):
     answer: str
@@ -116,11 +117,11 @@ class FaqRetriever:
             len(raw_results)
         )
 
-       # raw_results = self.reranker.rerank(
-    #    query=query,
-    #        chunks=raw_results,
-     #       top_k=top_k
-     #   )
+        raw_results = self.reranker.rerank(
+            query=query,
+                chunks=raw_results,
+                top_k=top_k
+            )
 
         return [
             RetrievedChunk(
@@ -128,7 +129,7 @@ class FaqRetriever:
                 score=r["score"],
                 vector_score=r["vector_score"],
                 bm25_score=r["bm25_score"],
-               # reranker_score = r.get("reranker_score",0.0),
+                reranker_score = r.get("reranker_score",0.0),
                 source_file=r.get("source_file"),
                 page=r.get("page"),
             )

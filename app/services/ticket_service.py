@@ -13,7 +13,6 @@ from typing import Optional, List
 
 import httpx
 from dotenv import load_dotenv
-
 load_dotenv()
 logger = logging.getLogger(__name__)
 # -----------------------------
@@ -24,28 +23,28 @@ def require_env(key: str) -> str:
     if not value:
         raise ValueError(f"{key} is not configured")
     return value
-
 # -----------------------------
 # ENV VARIABLES
 # -----------------------------
-USER_API_LOGIN_URL = require_env("TICKET_API_LOGIN_URL")
+USER_API_LOGIN_URL = os.getenv("TICKET_API_LOGIN_URL")  # Optional now since using x-api-key
 TICKET_API_URL = require_env("TICKET_API_CREATE_URL")
 
-USER_API_IDENTIFIER = require_env("TICKET_API_IDENTIFIER")
-USER_API_PASSWORD = require_env("TICKET_API_PASSWORD")
+USER_API_IDENTIFIER = os.getenv("TICKET_API_IDENTIFIER")
+USER_API_PASSWORD = os.getenv("TICKET_API_PASSWORD")
+
+TICKET_API_GET_URL = require_env("TICKET_API_GET_URL")
 
 x_internal_secret = require_env("x-internal-secret")
 
-
 # -----------------------------
-# TOKEN CACHE
+# LEGACY TOKEN CACHE
 # -----------------------------
+# Bypassed: Static x-api-key is used directly instead of JWT tokens.
 _access_token: Optional[str] = None
 _login_lock = asyncio.Lock()
 
-
 # -----------------------------
-# NAME SANITIZER (NEW)
+# NAME SANITIZER
 # -----------------------------
 def sanitize_name(value: str, fallback: str = "Solar Plant") -> str:
     """
@@ -57,9 +56,7 @@ def sanitize_name(value: str, fallback: str = "Solar Plant") -> str:
     cleaned = re.sub(r"\s+", " ", cleaned).strip()
     return cleaned or fallback
 
-# -----------------------------
-# LOGIN FUNCTION
-# -----------------------------
+"""
 async def login() -> str:
     payload = {
         "identifier": USER_API_IDENTIFIER,
@@ -97,10 +94,9 @@ async def login() -> str:
 
     logger.info("Authentication successful")
     return token
+"""
 
-# -----------------------------
-# GET TOKEN
-# -----------------------------
+"""
 async def get_token(force_refresh: bool = False) -> str:
     global _access_token
 
@@ -110,6 +106,7 @@ async def get_token(force_refresh: bool = False) -> str:
 
         _access_token = await login()
         return _access_token
+"""
 
 # -----------------------------
 # CREATE TICKET
@@ -122,19 +119,13 @@ async def create_ticket(
     title: str,
     description: str,
     attachment_ids: Optional[List[str]] = None,
-    created_by:Optional[str] = None,
+    created_by: Optional[str] = None,
     user_full_name: Optional[str] = None,
 ) -> dict:
-    """
-    Create ticket in external system.
-    Auto refresh token on 401.
-    """
     import json
 
-    global _access_token
-
     payload = {
-        "name": sanitize_name(user_full_name),  # temporary test
+        "name": sanitize_name(user_full_name),
         "email": email,
         "phone_number": phone_number,
         "plant_id": str(plant_id),
@@ -143,7 +134,7 @@ async def create_ticket(
         "status": "open",
         "priority": "high",
         "attachment_ids": None if not attachment_ids else attachment_ids,
-        "source":"Whatsapp",
+        "source": "whatsapp",
         "created_by": str(created_by) if created_by else None
     }
 
@@ -156,20 +147,18 @@ async def create_ticket(
     )
 
     logger.info(
-        "Ticket fields | name=%r email=%r phone=%r plant_id=%r title=%r",
+        "Ticket fields | name=%r email=%r phone=%r plant_id=%r title=%r created_by=%r",
         payload["name"],
         payload["email"],
         payload["phone_number"],
         payload["plant_id"],
         payload["title"],
+        payload["created_by"]
     )
 
-    token = await get_token()
-
     headers = {
-        "Authorization": f"Bearer {token}",
         "Content-Type": "application/json",
-        "x-internet-secret":x_internal_secret
+        "api-key": x_internal_secret
     }
 
     logger.info(
@@ -185,7 +174,6 @@ async def create_ticket(
                 json=payload,
                 headers=headers,
             )
-
         except httpx.RequestError as e:
             logger.exception("Ticket API request failed")
             raise 
@@ -195,24 +183,20 @@ async def create_ticket(
 
         try:
             response_data = resp.json()
-
             logger.info(
                 "TICKET API PARSED RESPONSE:\n%s",
                 json.dumps(response_data, indent=2, default=str)
             )
-
         except Exception:
             logger.exception("Failed to parse API response")
             response_data = {"raw_response": resp.text}
 
-        # -----------------------------
-        # TOKEN REFRESH
-        # -----------------------------
+        """
         if resp.status_code == 401:
             logger.warning("Token expired. Refreshing token...")
             _access_token = None
-            token = await get_token(force_refresh=True)
-            headers["Authorization"] = f"Bearer {token}"
+            # token = await get_token(force_refresh=True)
+            # headers["Authorization"] = f"Bearer {token}"
             try:
                 resp = await client.post(
                     TICKET_API_URL,
@@ -230,15 +214,14 @@ async def create_ticket(
 
             try:
                 response_data = resp.json()
-
                 logger.info(
                     "RETRY PARSED RESPONSE:\n%s",
                     json.dumps(response_data, indent=2, default=str)
                 )
-
             except Exception:
                 logger.exception("Failed to parse retry response")
                 response_data = {"raw_response": resp.text}
+        """
 
         # -----------------------------
         # ERROR HANDLING
@@ -317,3 +300,108 @@ async def create_ticket(
             "ticket_number": ticket_number,
             "data": response_data
         }
+
+
+import json
+import httpx
+
+async def get_ticket(ticket_number: str):
+
+    ticket_number = ticket_number.strip()
+
+    headers = {
+        "Content-Type": "application/json",
+        "api-key": x_internal_secret
+    }
+
+    url = f"{TICKET_API_GET_URL.rstrip('/')}/{ticket_number}"
+
+    # ─────────────────────────────
+    # DEBUG: Request info
+    # ─────────────────────────────
+    logger.info("=" * 80)
+    logger.info("ENTERED get_ticket()")
+    logger.info("Ticket Number : %s", ticket_number)
+    logger.info("URL           : %s", url)
+    logger.info("Headers       : %s", headers)
+    logger.info("=" * 80)
+
+    async with httpx.AsyncClient(timeout=20) as client:
+        try:
+            response = await client.get(
+                url,
+                headers=headers
+            )
+
+        except httpx.ConnectError:
+            logger.exception("CONNECT ERROR - Ticket API not reachable")
+            raise
+
+        except httpx.RequestError:
+            logger.exception("REQUEST ERROR - Ticket API failed")
+            raise
+
+    # ─────────────────────────────
+    # DEBUG: Raw response
+    # ─────────────────────────────
+    logger.info("=" * 80)
+    logger.info("STATUS CODE : %s", response.status_code)
+    logger.info("HEADERS     : %s", dict(response.headers))
+    logger.info("RAW RESPONSE:")
+    logger.info(response.text)
+    logger.info("=" * 80)
+
+    # ─────────────────────────────
+    # Parse JSON safely
+    # ─────────────────────────────
+    try:
+        response_data = response.json()
+
+        logger.info("PARSED JSON RESPONSE:")
+        logger.info(json.dumps(response_data, indent=4, default=str))
+
+    except Exception:
+        logger.exception("FAILED TO PARSE JSON RESPONSE")
+        response_data = {}
+
+    # ─────────────────────────────
+    # Extract ticket
+    # ─────────────────────────────
+    ticket = None
+
+    if isinstance(response_data, dict):
+        outer_data = response_data.get("data") or {}
+
+        ticket = (
+            outer_data.get("data")     # actual shape: data -> data -> {fields}
+            or outer_data.get("ticket")
+            or response_data.get("ticket")
+            or (outer_data if "ticket_number" in outer_data else None)
+            or response_data
+        )
+
+        if not isinstance(ticket, dict):
+            ticket = {}
+
+    logger.info("=" * 80)
+    logger.info("EXTRACTED TICKET:")
+    logger.info(json.dumps(ticket, indent=4, default=str))
+    logger.info("=" * 80)
+
+    # ─────────────────────────────
+    # Error handling
+    # ─────────────────────────────
+    if response.status_code >= 400:
+        logger.error(
+            "TICKET API FAILED [%s] %s",
+            response.status_code,
+            response.text
+        )
+        response.raise_for_status()
+
+    return {
+        "success": True,
+        "message": "Ticket fetched successfully",
+        "ticket": ticket,
+        "data": response_data
+    }

@@ -1,3 +1,4 @@
+import re
 
 # ======================================================
 # MESSAGE TEMPLATES  (static fallbacks — LLM humanises these at runtime)
@@ -51,7 +52,7 @@ MSG = {
 
     # Acknowledgement while report is being generated
     "report_requested": (
-        "⏳ Pulling data from your inverters — generating report..."
+        "⏳ Your report is being generated and will be shared here shortly."
     ),
 
     # Confirmation after report PDF is sent
@@ -78,7 +79,27 @@ MSG = {
     ),
 
     # --- Ticket flow -------------------------------------------------
-    # --- Ticket flow (multi-step) -------------------------------------
+    "ticket_menu": (
+        "🎫 *Tickets*\n\n"
+        "*1* – Create a new ticket\n"
+        "*2* – Check ticket status\n\n"
+        "Reply with *1* or *2*."
+    ),
+
+    # NEW: prompt shown when user chooses "Check ticket status" but
+    # hasn't included a ticket number yet
+    "ticket_number_prompt": (
+        "🔎 Please send your ticket number.\n"
+        "Example: *TKT-1234*"
+    ),
+
+    # NEW: shown when the text sent in response to ticket_number_prompt
+    # doesn't match the expected TICKET-#### format
+    "ticket_number_invalid": (
+        "❌ That doesn't look like a valid ticket number.\n"
+        "Format: *TKT-1234*"
+    ),
+
     "ticket_start": (
         "🎫 *New Ticket*\n\n"
         "Let's log your issue step by step.\n\n"
@@ -118,6 +139,7 @@ MSG = {
     "ticket_created_no_number": (
         "✅ *Ticket logged.* Our team will follow up shortly."
     ),
+
     # --- Plant status ------------------------------------------------
     "plant_status_requested": (
         "⚡ Fetching live readings from your plant..."
@@ -165,6 +187,19 @@ MSG = {
         "Contact *support@intellisolar.ai* to get set up."
     ),
 }
+
+# ======================================================
+# TICKET NUMBER PATTERN
+# ======================================================
+# Matches ticket numbers like TICKET-1234 (case-insensitive), whether
+# standalone or embedded in free text such as
+# "what is my ticket status for TICKET-1234".
+#
+# Used by whatsapp_webhook.py to detect a ticket number anywhere in an
+# inbound message (regardless of session step), and by
+# ticket_handler.handle_ticket_number_input() to validate input collected
+# specifically via the "Check ticket status" sub-menu flow.
+TICKET_NUMBER_REGEX = re.compile(r"\bTKT-\d{2,8}\b", re.IGNORECASE)
 
 # ======================================================
 # SITUATION → MSG KEY MAPPING
@@ -221,7 +256,6 @@ GREETING_KEYWORDS = {
     # Navigation / control commands
     "START", "BEGIN", "MENU", "HOME", "HELP",
     "RESTART", "RESET", "BACK", "MAIN", "MAIN MENU",
-    "SUPPORT",
 
     # Confirmations
     "OK", "OKAY", "YES", "YEAH", "YEP", "YA", "SURE",

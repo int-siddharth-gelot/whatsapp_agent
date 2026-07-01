@@ -68,8 +68,9 @@ SITUATION_CONTEXT: dict[str, str] = {
         "Ask them kindly to clarify or use one of the menu options."
     ),
     "report_requested": (
-        "The user just requested a report and it's being generated. "
-        "Send a brief, warm acknowledgement — let them know it's on its way. "
+        "The user just requested a report and it is being generated. "
+        "Let them know their report is being prepared and will be sent "
+        "right here on WhatsApp shortly — NOT via email. "
         "Keep it short (1-2 lines max)."
     ),
     "custom_prompt": (

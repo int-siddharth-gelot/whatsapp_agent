@@ -1,6 +1,5 @@
 """
 app/agents/prompts/report_date_prompt.py
-
 LLM system prompts used by report_date_agent for date/intent extraction.
 """
 
@@ -21,6 +20,11 @@ Definitions — follow these strictly:
                  (password reset, billing query, app not loading, how-to guide)
   REPORT       = user wants a generation or performance report
   PLANT STATUS = user wants to know if their plant is running right now
+                 (e.g. "mera plant ka status kya hai", "plant status",
+                 "live status", "abhi plant chal raha hai?")
+
+If the message asks for plant status, live status, current readings, or
+whether the user's plant is running, classify as PLANT STATUS.
  
 If the message mentions a device (inverter, panel, meter, sensor, battery,
 cable, transformer) OR words like issue / problem / fault / error / alarm /
@@ -29,7 +33,6 @@ not working / down / offline / band / kharab / dikkat → classify as TICKET.
 Reply ONLY with strict JSON:
 {"matched_option": "<REPORT|TICKET|PLANT STATUS|SUPPORT|null>"}
 """
-
 
 def build_date_extraction_prompt(today_iso: str) -> str:
     """Return the system prompt for LLM-based custom date extraction."""
@@ -53,12 +56,33 @@ def build_date_extraction_prompt(today_iso: str) -> str:
         "- 'se' / 'से' / 'थी' / 'to' / 'tak' between two dates = date range.\n"
         "- 'muje', 'mujhe', 'mera', 'report do', 'bhejo' = 'give me a report'.\n\n"
 
+        "## Relative date rules (Calendar periods) — CRITICAL:\n"
+        "- 'today' = current calendar date.\n"
+        "- 'yesterday' = one calendar day before today.\n"
+        "- 'this week' = current calendar week starting Monday and ending Sunday.\n"
+        "- 'last week' / 'previous week' = the complete calendar week immediately before the current week (Monday to Sunday). DO NOT interpret as the last 7 days.\n"
+        "- 'next week' = the complete calendar week immediately after the current week (Monday to Sunday).\n"
+        "- 'this month' = first day of the current month through today (unless the user explicitly requests the full month).\n"
+        "- 'last month' = complete previous calendar month.\n"
+        "- 'this year' = January 1 of the current year through today.\n"
+        "- 'last year' = previous calendar year.\n"
+        "- 'last 7 days' = rolling window of the previous 7 days including today.\n"
+        "- 'last 30 days' = rolling window of the previous 30 days including today.\n"
+        "- 'last N days' ALWAYS means a rolling window, NOT a calendar week or month.\n"
+        "- 'past week' should be interpreted as the last 7 days unless the user explicitly says 'last week'.\n"
+        "- If both explicit dates and relative periods are mentioned, explicit dates take priority.\n\n"
+        
         "## Task:\n"
         "Determine:\n"
         "1. is_custom_report: true if the user wants a report for a specific date "
         "or date range (not just the keywords 'today' or 'yesterday' alone).\n"
         "2. start_date: the earlier date, normalised to YYYY-MM-DD, or null.\n"
-        "3. end_date:   the later date,   normalised to YYYY-MM-DD, or null "
+        "3. end_date:   the later date,   normalised to YYYY-MM-DD, or null.\n "
+        "4. Resolve all relative date expressions into exact calendar dates.\n"
+        "5. Calendar weeks ALWAYS start on Monday and end on Sunday.\n"
+        "6. 'last week' and 'previous week' MUST return the previous complete Monday–Sunday week.\n"
+        "7. NEVER interpret 'last week' as 'last 7 days'.\n"
+        "8. 'this week' MUST return Monday of the current week as start_date and today (or Sunday if requesting the full week) as end_date.\n"
         "(null when only one date is present).\n\n"
 
         "Reply ONLY with strict JSON — no markdown, no extra text:\n"
@@ -66,7 +90,6 @@ def build_date_extraction_prompt(today_iso: str) -> str:
         '"start_date": "YYYY-MM-DD"|null, '
         '"end_date": "YYYY-MM-DD"|null}'
     )
-
 
 def build_intent_classifier_prompt(current_step: str, valid_keys: list) -> str:
     """Return the system prompt for generic step-aware intent classification."""

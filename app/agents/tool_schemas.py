@@ -184,6 +184,100 @@ TOOL_IS_GREETING = {
 }
 
 # ─────────────────────────────────────────────────────────────
+# Tool 6 — Ticket submenu resolver
+# ─────────────────────────────────────────────────────────────
+TOOL_RESOLVE_TICKET_SUBMENU = {
+    "type": "function",
+    "function": {
+        "name": "resolve_ticket_submenu",
+        "description": (
+            "Resolve a reply to the ticket submenu. Use this only when the "
+            "session step is awaiting_ticket_submenu and the bot has asked "
+            "the user to choose between creating a new ticket or checking "
+            "ticket status. Supports digits plus English/Hinglish phrases."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "message": {
+                    "type": "string",
+                    "description": "The raw user reply to the ticket submenu.",
+                },
+                "current_step": {
+                    "type": "string",
+                    "description": "The session step the user is currently on.",
+                    "enum": ["awaiting_ticket_submenu"],
+                },
+            },
+            "required": ["message", "current_step"],
+        },
+    },
+}
+
+
+TOOL_VALIDATE_FAQ_QUERY = {
+    "type":"function",
+    "function":{
+        "name":"validate_faq_query",
+        "descriptions":(
+            "Determines whether the user's message is an meaningful FAQ query."
+            "that should be searched in the knoledge base."
+            "Never answer the questions."
+            "Reject menu selections,numeric replies,greetings,yes/no replies"
+            "thanks ,incomplete messages,and session-specific replies."
+        ),
+        "parameters":{
+            "type":"object",
+            "properties":{
+                "query":{
+                    "type":"string",
+                    "description":"Raw user message"
+                },
+                "current_step":{
+                    "type":"string",
+                    "description":"Current chatbot session step"
+                }
+            },
+            "required":[
+                "query",
+                "current_step"
+            ]
+        }
+
+    }
+}
+
+
+TOOL_VALIDATE_FAQ_ANSWER = {
+    "type":"function",
+    "function":{
+        "name":"validate_faq_answer",
+        "description":(
+            "Determine whether the generate FAQ answer actually answers"
+            "the user's questions using the retrieved context."
+            "Reject unrelated answers"
+        ),
+        "parameters":{
+            "type":"object",
+            "properties":{
+                "query":{
+                    "type":"string"
+                },
+                "answer":{
+                    "type":"string"
+                },
+                "context":{
+                    "type":"string"
+                }
+            },
+            "required":[
+                "query","answer","context"
+            ]
+        }
+    }
+}
+
+# ─────────────────────────────────────────────────────────────
 # Master list — pass this to get_tool_call_response()
 # ─────────────────────────────────────────────────────────────
 ORCHESTRATOR_TOOLS: list[dict] = [
@@ -192,6 +286,10 @@ ORCHESTRATOR_TOOLS: list[dict] = [
     TOOL_RESOLVE_MENU_INTENT,
     TOOL_GENERATE_HUMAN_REPLY,
     TOOL_IS_GREETING,
+    TOOL_RESOLVE_TICKET_SUBMENU,
+    TOOL_VALIDATE_FAQ_ANSWER,
+    TOOL_VALIDATE_FAQ_QUERY
+    
 ]
 
 # Convenience lookup: tool_name → tool definition

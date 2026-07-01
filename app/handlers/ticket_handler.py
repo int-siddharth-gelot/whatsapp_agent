@@ -1,22 +1,73 @@
-"""
-app/handlers/ticket_handler.py
-
-Full ticket flow handlers (start → plant → title → description → image).
-"""
 
 import httpx
 from app.core.logger import logger
 from app.agents.human_reply_agent import HumanSituation, human_reply
-from app.helper.constant import MSG
+from app.helper.constant import MSG, TICKET_NUMBER_REGEX
 from app.helper.session import session_clear, session_get, session_save
 from app.helper.whatsapp_utils import query_user_by_clean_phone, send_message
 from app.repository.whatsapp_report_queries import WhatsAppReportQueries
-from app.services.ticket_service import create_ticket
+from app.services.ticket_service import create_ticket, get_ticket
 
 
+async def handle_ticket_submenu(clean_phone: str) -> None:
+    """
+    Entry point when user picks "Ticket" from the main menu.
+    Shows the Create / Check status sub-menu instead of jumping
+    straight into ticket creation.
+    """
+    try:
+        session_save(clean_phone, step="awaiting_ticket_submenu")
+        await send_message(clean_phone, MSG["ticket_menu"])
+    except Exception:
+        logger.exception("handle_ticket_submenu failed for %s", clean_phone)
+        msg = await human_reply(HumanSituation.ERROR_FALLBACK)
+        await send_message(clean_phone, msg)
+
+
+async def handle_ticket_submenu_choice(clean_phone: str, choice: int) -> None:
+    """
+    User replied 1 (create) or 2 (check status) to the ticket sub-menu.
+    """
+    try:
+        if choice == 1:
+            await handle_ticket_start(clean_phone)
+        elif choice == 2:
+            session_save(clean_phone, step="awaiting_ticket_number")
+            await send_message(clean_phone, MSG["ticket_number_prompt"])
+        else:
+            await send_message(clean_phone, MSG["invalid_choice"])
+    except Exception:
+        logger.exception("handle_ticket_submenu_choice failed for %s", clean_phone)
+        msg = await human_reply(HumanSituation.ERROR_FALLBACK)
+        await send_message(clean_phone, msg)
+
+
+async def handle_ticket_number_input(clean_phone: str, raw: str) -> None:
+    """
+    User is expected to send a ticket number after choosing
+    "Check ticket status" from the sub-menu. Validates the format and,
+    if valid, clears the session and looks up the ticket.
+    """
+    try:
+        match = TICKET_NUMBER_REGEX.search(raw.upper())
+        if not match:
+            await send_message(clean_phone, MSG["ticket_number_invalid"])
+            return
+
+        session_clear(clean_phone)
+        await handle_get_ticket(clean_phone, match.group())
+    except Exception:
+        logger.exception("handle_ticket_number_input failed for %s", clean_phone)
+        msg = await human_reply(HumanSituation.ERROR_FALLBACK, user_message=raw)
+        await send_message(clean_phone, msg)
+
+
+# ─────────────────────────────────────────────────────────────
+# Ticket creation flow (unchanged)
+# ─────────────────────────────────────────────────────────────
 async def handle_ticket_start(clean_phone: str) -> None:
     """
-    Entry point for ticket flow.
+    Entry point for ticket creation flow.
     - 1 plant  → skip plant selection, go straight to title
     - N plants → show plant selection menu first
     """
@@ -231,11 +282,11 @@ async def handle_ticket_image(clean_phone: str, raw: str, media_url: str) -> Non
             created_by=user.get("id"),
             user_full_name=user.get("full_name")
         )
-        
+
         logger.info("Ticket Result = %s", ticket_result)
 
         ticket_number = ticket_result.get("ticket_number")
-        
+
         # -----------------------------
         # 4. CLEAN SESSION
         # -----------------------------
@@ -246,7 +297,7 @@ async def handle_ticket_image(clean_phone: str, raw: str, media_url: str) -> Non
             await send_message(clean_phone, msg)
         else:
             await send_message(clean_phone, MSG["ticket_created_no_number"])
-            
+
 
         logger.info(
             "Ticket created successfully | phone=%s plant=%s",
@@ -274,3 +325,61 @@ async def handle_ticket_image(clean_phone: str, raw: str, media_url: str) -> Non
             user_message=raw,
         )
         await send_message(clean_phone, msg)
+
+## handle the get the ticket (for an get ticket)
+async def handle_get_ticket(clean_phone: str, ticket_number: str):
+    try:
+        result = await get_ticket(ticket_number)
+
+        ticket = result.get("ticket")
+
+        if not ticket:
+            await send_message(
+                clean_phone,
+                f"No ticket found with number * {ticket_number}"
+            )
+            return
+
+        def _dig(d: dict, *keys, default="-"):
+            for k in keys:
+                val = d.get(k)
+                if val:
+                    return val
+            return default
+
+        message = (
+            "Ticket Details \n\n"
+            f"Ticket no : {_dig(ticket, 'ticket_number', 'ticketNumber')}\n"
+            f"Title : {_dig(ticket, 'title', 'name')}\n"
+            f"Description : {_dig(ticket, 'description')}\n"
+            f"Plant : {_dig(ticket, 'plant_name', 'plantName')}\n"
+            f"Status : {_dig(ticket, 'status')}\n"
+            f"Priority : {_dig(ticket, 'priority')}\n"
+            f"Created : {_dig(ticket, 'created_at', 'createdAt')}\n"
+            f"Updated : {_dig(ticket, 'updated_at', 'updatedAt')}"
+        )
+
+        await send_message(clean_phone, message)
+
+    except httpx.HTTPStatusError as e:
+        logger.exception("HTTP error while fetching ticket")
+
+        if e.response.status_code == 404:
+            await send_message(
+                clean_phone,
+                f"Ticket *{ticket_number}* was not found."
+            )
+            return
+
+        await send_message(
+            clean_phone,
+            "Unable to fetch ticket details. Please try again later."
+        )
+
+    except Exception:
+        logger.exception("handle_get_ticket failed")
+
+        await send_message(
+            clean_phone,
+            "Something went wrong while fetching your ticket."
+        )

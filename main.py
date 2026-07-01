@@ -13,9 +13,10 @@ from app.pipeline_vector.hybrid_search import get_hybrid_search
 from app.core.logger import logger
 from contextlib import asynccontextmanager
 from app.services.scheduler import start_scheduler
+from app.pipeline_vector.reranker import get_reranker_service
+
 
 load_dotenv()
-
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     start_scheduler()
@@ -118,8 +119,9 @@ async def startup():
     await db_manager.initialize()
     print("Database initialized successfully")
     await build_bm25_on_startup()
-  #  start_scheduler()
-  #  print("Scheduler started successfully")
+    get_reranker_service()
+   # start_scheduler()
+   # print("Scheduler started successfully")
 
 async def build_bm25_on_startup():
     try:

@@ -25,13 +25,46 @@ from app.services.whatsapp_service import WhatsAppService
 # ─────────────────────────────────────────────────────────────
 
 def _kwh_summary(report: dict) -> str:
-    kwh = report.get("total_kwh") or report.get("total_generation")
+    summary = report.get("summary") or {}
+    kwh = (
+        report.get("total_kwh")
+        or report.get("total_generation")
+        or summary.get("total_generation")
+        or summary.get("today_generation_kwh")
+    )
     if kwh is None:
         return ""
+
+    lines = []
     try:
-        return f"⚡ Total generation: *{float(kwh):.1f} kWh*\n"
+        lines.append(f"⚡ Generation: *{float(kwh):.1f} kWh*")
     except (ValueError, TypeError):
         return ""
+
+    metric_labels = (
+        ("pr", "PR", "%"),
+        ("avg_pr", "Avg PR", "%"),
+        ("ac_pr", "AC PR", "%"),
+        ("avg_ac_pr", "Avg AC PR", "%"),
+        ("dc_pr", "DC PR", "%"),
+        ("avg_dc_pr", "Avg DC PR", "%"),
+        ("ac_cuf", "AC CUF", "%"),
+        ("avg_cuf", "Avg AC CUF", "%"),
+        ("dc_cuf", "DC CUF", "%"),
+        ("energy_yield", "Yield", " kWh/kW"),
+        ("avg_energy_yield", "Avg Yield", " kWh/kW"),
+    )
+    for key, label, unit in metric_labels:
+        value = summary.get(key)
+        if value in (None, ""):
+            continue
+        try:
+            suffix = unit if unit.startswith(" ") else f" {unit}"
+            lines.append(f"{label}: *{float(value):.2f}{suffix}*")
+        except (ValueError, TypeError):
+            continue
+
+    return "\n".join(lines) + "\n"
 
 
 async def process_and_send_report(
@@ -49,17 +82,15 @@ async def process_and_send_report(
         plant_id=plant_id,
         report_date=report_date,
         generate_pdf=True,
-        show_hierarchy=True,
+        show_hierarchy=False,
     )
     whatsapp = WhatsAppService()
 
     if report.get("pdf_url"):
-        summary = _kwh_summary(report)
         whatsapp.send_report(
             to_number=to_number,
             message=(
                 f"☀️ *Solar Report* — {report_date.strftime('%d-%m-%Y')}\n"
-                f"{summary}\n"
                 "📄 Your PDF report is attached below."
             ),
             report_url=report["pdf_url"],
@@ -94,12 +125,10 @@ async def process_and_send_range_report(
 
     if report.get("pdf_url"):
         period  = f"{start_date.strftime('%d-%m-%Y')} → {end_date.strftime('%d-%m-%Y')}"
-        summary = _kwh_summary(report)
         whatsapp.send_report(
             to_number=to_number,
             message=(
                 f"📊 *Solar Report* — {period}\n"
-                f"{summary}\n"
                 "📄 Your PDF report is attached below."
             ),
             report_url=report["pdf_url"],

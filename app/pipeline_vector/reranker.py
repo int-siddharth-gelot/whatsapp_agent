@@ -1,25 +1,24 @@
 from functools import lru_cache
 from typing import Dict,List
 
-#from sentence_transformers import CrossEncoder
+from sentence_transformers import CrossEncoder
 from app.core.logger import logger
 
 
 RERANKER_MODEL = "BAAI/bge-reranker-v2-m3"
 
-#@lru_cache(maxsize=1)
-#def get_reranker() -> CrossEncoder:
-   # logger.info("Loading reranker model: %s",RERANKER_MODEL)
-
-   # return CrossEncoder(
- #       RERANKER_MODEL,trust_remote_code=True
- #   )
+@lru_cache(maxsize=1)
+def get_reranker() -> CrossEncoder:
+   logger.info("Loading reranker model: %s",RERANKER_MODEL)
+   return CrossEncoder(
+       RERANKER_MODEL,trust_remote_code=True
+    )
 
 
 class Reranker:
 
     def __init__(self):
-        self.model = None
+        self.model = get_reranker()
 
     def rerank(
             self,
@@ -51,7 +50,6 @@ class Reranker:
             key=lambda x:x["reranker_score"],
             reverse=True
         )
-
         return reranked[:top_k]
     
 
